@@ -780,7 +780,7 @@ void zvp_runtime_save_prefs(void)
     cfg.zoom_t_func = (uint8_t)g_rt.input.zoom_t_func;
     /* v8 kept these bytes zero. A tag also rejects stale reserved bytes. */
     cfg.zoom_reserved[0] = 0xd5u;
-    uint8_t mf_spd_code = (uint8_t)((zvp_input_clamp_zoom_focus_speed(g_rt.input.zoom_focus_speed) + 1u) & 3u);
+    uint8_t mf_spd_code = (uint8_t)((zvp_input_clamp_zoom_focus_speed(g_rt.input.zoom_focus_speed) + 1u) & 7u);
     cfg.zoom_reserved[1] = (g_rt.input.dial_reverse ? 1u : 0u) |
                            (g_rt.input.dial_center_enabled ? 2u : 0u) |
                            (uint8_t)(mf_spd_code << 2);
@@ -1536,11 +1536,11 @@ static void load_prefs_and_apply(void)
                                  ? zvp_zoom_migrate_v5_func(cfg.zoom_t_func)
                                  : (zvp_zoom_func_t)cfg.zoom_t_func;
         if (cfg.version >= ZVP_PREFS_VERSION_V13 && cfg.zoom_reserved[0] == 0xd5u &&
-            cfg.zoom_reserved[1] <= 15u) {
+            cfg.zoom_reserved[1] <= 31u) {
             g_rt.input.dial_reverse = (cfg.zoom_reserved[1] & 1u) != 0;
             g_rt.input.dial_center_enabled = (cfg.zoom_reserved[1] & 2u) != 0;
-            uint8_t mf_spd_code = (uint8_t)((cfg.zoom_reserved[1] >> 2) & 3u);
-            if (mf_spd_code >= 1u && mf_spd_code <= 3u) {
+            uint8_t mf_spd_code = (uint8_t)((cfg.zoom_reserved[1] >> 2) & 7u);
+            if (mf_spd_code >= 1u && mf_spd_code <= 5u) {
                 zvp_input_set_zoom_focus_speed(&g_rt.input, (uint8_t)(mf_spd_code - 1u));
             }
         }
@@ -3153,6 +3153,11 @@ void zvp_runtime_ui_frame_tick(void)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
                          zvp_fbrk_is_active(&g_rt.fbrk) ||
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
+                         (__atomic_load_n(&g_rt.input.zoom_focus_far_held, __ATOMIC_ACQUIRE) != 0u) ||
+                         (__atomic_load_n(&g_rt.input.zoom_focus_near_held, __ATOMIC_ACQUIRE) != 0u) ||
+                         (g_rt.zoom_focus_pending_dir != 0u) ||
 #endif
                          g_rt.input.c1_is_down || g_rt.input.fn_is_down;
         for (unsigned i = 0; i < ZVP_INPUT_MAX_EXTRA_FLOATS && !want_60hz; ++i) {

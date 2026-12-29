@@ -350,7 +350,7 @@ bool zvp_zoom_is_focus_func(zvp_zoom_func_t func)
 
 uint8_t zvp_input_clamp_zoom_focus_speed(uint8_t speed)
 {
-    return (speed <= 2u) ? speed : 1u;
+    return (speed <= 4u) ? speed : 1u;
 }
 
 void zvp_input_set_zoom_focus_speed(zvp_input_state_t *st, uint8_t speed)
@@ -364,17 +364,33 @@ int zvp_zoom_focus_drive_speed_for_preset(uint8_t speed)
 {
     switch (zvp_input_clamp_zoom_focus_speed(speed)) {
     case 0u:  return 0; /* 精细 micro-step (~0.025 m^-1) */
-    case 2u:  return 3; /* 快速 (~0.200 m^-1) */
+    case 2u:
+    case 3u:
+    case 4u:  return 3; /* 快速/更快/极速 (全步进 ~0.200 m^-1，通过缩短间隔提速) */
     default:  return 2; /* 中速 (~0.080 m^-1) */
+    }
+}
+
+uint32_t zvp_zoom_focus_step_gap_ms(uint8_t speed)
+{
+    switch (zvp_input_clamp_zoom_focus_speed(speed)) {
+    case 0u:  return 260u; /* Fine */
+    case 1u:  return 220u; /* Medium */
+    case 2u:  return 180u; /* Fast */
+    case 3u:  return 110u; /* Faster */
+    case 4u:  return 60u;  /* Fastest */
+    default:  return 220u;
     }
 }
 
 const char *zvp_zoom_focus_speed_label(uint8_t speed, zvp_label_lang_t lang)
 {
-    static const char *const k_spd[3][7] = {
-        { "Fine",   "精细", "Mịn",   "微調整", "ละเอียด", "Halus",  "精細" },
-        { "Medium", "中速", "Vừa",   "標準",   "กลาง",    "Sedang", "中速" },
-        { "Fast",   "快速", "Nhanh", "高速",   "เร็ว",    "Cepat",  "快速" },
+    static const char *const k_spd[5][7] = {
+        { "Fine",    "精细", "Mịn",        "微調整",   "ละเอียด",    "Halus",       "精細" },
+        { "Medium",  "中速", "Vừa",        "標準",     "กลาง",       "Sedang",      "中速" },
+        { "Fast",    "快速", "Nhanh",      "高速",     "เร็ว",       "Cepat",       "快速" },
+        { "Faster",  "更快", "Nhanh hơn",  "より速く", "เร็วขึ้น",    "Lebih Cepat", "更快" },
+        { "Fastest", "极速", "Nhanh nhất", "最高速",   "เร็วที่สุด",  "Tercepat",    "極速" },
     };
     uint8_t s = zvp_input_clamp_zoom_focus_speed(speed);
     uint32_t li = ((uint32_t)lang <= (uint32_t)ZVP_LABEL_TW) ? (uint32_t)lang : 0u;

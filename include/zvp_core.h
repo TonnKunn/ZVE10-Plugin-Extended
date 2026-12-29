@@ -466,7 +466,7 @@ typedef struct zvp_input_state {
     volatile uint32_t awb_lock_toggle_seq;
 
     /* 变焦拨杆手动对焦（纯插件电子对焦步进：W/T 可独立绑定向远/向近与步进档位） */
-    uint8_t           zoom_focus_speed; /* 0=精细(spd=0), 1=中速(spd=2,默认), 2=快速(spd=3) */
+    uint8_t           zoom_focus_speed; /* 0=精细, 1=中速(默认), 2=快速, 3=更快, 4=极速 */
     volatile uint32_t zoom_focus_far_req_seq;
     volatile uint32_t zoom_focus_near_req_seq;
     volatile uint8_t  zoom_focus_far_held;
@@ -520,6 +520,7 @@ bool zvp_zoom_is_focus_func(zvp_zoom_func_t func);
 uint8_t zvp_input_clamp_zoom_focus_speed(uint8_t speed);
 void zvp_input_set_zoom_focus_speed(zvp_input_state_t *st, uint8_t speed);
 int zvp_zoom_focus_drive_speed_for_preset(uint8_t speed);
+uint32_t zvp_zoom_focus_step_gap_ms(uint8_t speed);
 bool zvp_input_is_zoom_keycode(uint32_t keycode);
 uint32_t zvp_zoom_func_target_keycode(const zvp_input_state_t *st, bool is_w);
 typedef enum {

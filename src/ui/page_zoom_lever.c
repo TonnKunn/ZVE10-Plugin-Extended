@@ -377,7 +377,7 @@ static void on_pk_item_clicked(lv_event_t *e)
 static void cycle_zoom_focus_speed(zvp_ui_t *ui, zvp_runtime_t *rt)
 {
     if (!rt) return;
-    uint8_t nxt = (uint8_t)((zvp_input_clamp_zoom_focus_speed(rt->input.zoom_focus_speed) + 1u) % 3u);
+    uint8_t nxt = (uint8_t)((zvp_input_clamp_zoom_focus_speed(rt->input.zoom_focus_speed) + 1u) % 5u);
     zvp_input_set_zoom_focus_speed(&rt->input, nxt);
     zvp_runtime_save_prefs();
     zvp_logf("ui zoom_focus_speed -> %u", (unsigned)rt->input.zoom_focus_speed);

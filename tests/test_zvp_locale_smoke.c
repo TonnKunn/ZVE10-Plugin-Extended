@@ -199,6 +199,8 @@ int main(void)
     assert_locale_text(ZVP_TR("精细", "Fine", "Mịn", "微調整", "ละเอียด", "Halus", "精細"));
     assert_locale_text(ZVP_TR("中速", "Medium", "Vừa", "標準", "กลาง", "Sedang", "中速"));
     assert_locale_text(ZVP_TR("快速", "Fast", "Nhanh", "高速", "เร็ว", "Cepat", "快速"));
+    assert_locale_text(ZVP_TR("更快", "Faster", "Nhanh hơn", "より速く", "เร็วขึ้น", "Lebih Cepat", "更快"));
+    assert_locale_text(ZVP_TR("极速", "Fastest", "Nhanh nhất", "最高速", "เร็วที่สุด", "Tercepat", "極速"));
 
 #if ZVP_FEAT_PALETTE
     /* 7. Palette & UI i18n check */

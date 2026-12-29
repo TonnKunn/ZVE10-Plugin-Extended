@@ -1320,6 +1320,8 @@ static int mod_input_init(zvp_runtime_t *rt, uint32_t c1_code)
     rt->zoom_focus_hud_state = 0u;
     rt->zoom_focus_hud_err = 0;
     rt->zoom_focus_post_pending = false;
+    rt->zoom_focus_hold_steps = 0u;
+    rt->zoom_focus_hold_start_fd = 0;
 #endif
     return 0;
 }
@@ -1376,8 +1378,11 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
             if (out_need_overlay_sync) *out_need_overlay_sync = true;
         }
         if (!far_held && !near_held) {
-            zvp_logf("[zfocus] settled fm=%d(v=%d) fd=%d(v=%d) mf=%d",
-                     (int)s_fm, s_fmv ? 1 : 0, (int)s_fd, s_fdv ? 1 : 0, (int)s_mb);
+            zvp_logf("[zfocus] settled steps=%u fd=%d->%d(v=%d) fm=%d(v=%d) mf=%d",
+                     (unsigned)rt->zoom_focus_hold_steps,
+                     (int)rt->zoom_focus_hold_start_fd,
+                     (int)s_fd, s_fdv ? 1 : 0, (int)s_fm, s_fmv ? 1 : 0, (int)s_mb);
+            rt->zoom_focus_hold_steps = 0u;
         }
     }
 
@@ -1385,11 +1390,13 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
         rt->handled_zoom_focus_far_seq = far_seq;
         rt->zoom_focus_pending_dir = 1u;
         rt->zoom_focus_warned_hold = false;
+        rt->zoom_focus_hold_steps = 0u;
     }
     if (near_seq != rt->handled_zoom_focus_near_seq) {
         rt->handled_zoom_focus_near_seq = near_seq;
         rt->zoom_focus_pending_dir = 2u;
         rt->zoom_focus_warned_hold = false;
+        rt->zoom_focus_hold_steps = 0u;
     }
 
     uint8_t dir = rt->zoom_focus_pending_dir;
@@ -1409,9 +1416,10 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
         }
     }
 
+    uint32_t step_gap_ms = zvp_zoom_focus_step_gap_ms(rt->input.zoom_focus_speed);
     if (rt->zoom_focus_last_drive_ms != 0u &&
         now_ms >= rt->zoom_focus_last_drive_ms &&
-        (now_ms - rt->zoom_focus_last_drive_ms) < ZVP_ZOOM_FOCUS_STEP_GAP_MS) {
+        (now_ms - rt->zoom_focus_last_drive_ms) < step_gap_ms) {
         return false;
     }
 
@@ -1458,6 +1466,10 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
     rt->zoom_focus_hud_dist = fd;
     rt->zoom_focus_hud_dist_valid = fd_valid;
     if (rc == 0 && native_rc == 0) {
+        if (rt->zoom_focus_hold_steps == 0u) {
+            rt->zoom_focus_hold_start_fd = fd;
+        }
+        rt->zoom_focus_hold_steps++;
         rt->zoom_focus_hud_state = dir;
         rt->zoom_focus_hud_err = 0;
         rt->zoom_focus_post_pending = true;
@@ -1469,9 +1481,9 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
     if (out_need_overlay_sync) *out_need_overlay_sync = true;
     if (!rt->zoom_focus_warned_hold || rc != 0 || native_rc != 0) {
         rt->zoom_focus_warned_hold = true;
-        zvp_logf("[zfocus] FocusDrive dir=%s spd=%d fm=%d(v=%d) pre_fd=%d(v=%d) mf=%d native_rc=%d rc=%d",
-                 (dir == 1u) ? "FAR" : "NEAR", spd, (int)fm, fm_valid ? 1 : 0,
-                 (int)fd, fd_valid ? 1 : 0, (int)mb, native_rc, rc);
+        zvp_logf("[zfocus] FocusDrive dir=%s spd=%d gap=%u fm=%d(v=%d) pre_fd=%d(v=%d) mf=%d native_rc=%d rc=%d",
+                 (dir == 1u) ? "FAR" : "NEAR", spd, (unsigned)step_gap_ms,
+                 (int)fm, fm_valid ? 1 : 0, (int)fd, fd_valid ? 1 : 0, (int)mb, native_rc, rc);
     }
 #else
     (void)rt;
