@@ -501,73 +501,6 @@ static const zvp_module_t k_mod_fbrk = {
 };
 #endif
 
-#if ZVP_FEAT_TIMELAPSE
-static int mod_tl_init(zvp_runtime_t *rt, uint32_t c1_code)
-{
-    (void)c1_code;
-    zvp_tl_platform_ops_t tops;
-    zvp_bridge_init_timelapse_ops(&tops);
-    zvp_tl_init(&rt->tl, &tops);
-    return 0;
-}
-
-static bool mod_tl_tick(zvp_runtime_t *rt, uint64_t now_ms,
-                        bool *out_need_ui_refresh, bool *out_need_overlay_sync)
-{
-    if (!rt->tl.initialized) {
-        return false;
-    }
-    bool changed = zvp_tl_tick(&rt->tl, now_ms);
-    if (changed && rt->ui.built) {
-        if (out_need_ui_refresh) *out_need_ui_refresh = true;
-        if (out_need_overlay_sync) *out_need_overlay_sync = true;
-    }
-    return false;
-}
-
-static bool mod_tl_needs_fast_tick(const zvp_runtime_t *rt, uint64_t now_ms)
-{
-    (void)now_ms;
-    return zvp_tl_is_active(&rt->tl);
-}
-
-static void mod_tl_power_quiesce(zvp_runtime_t *rt)
-{
-    if (zvp_tl_is_active(&rt->tl)) {
-        (void)zvp_tl_cancel(&rt->tl, ZVP_TL_ERR_NONE);
-    }
-}
-
-static int mod_tl_reset_factory(zvp_runtime_t *rt)
-{
-    zvp_tl_platform_ops_t saved_ops = rt->tl.ops;
-    (void)zvp_tl_cancel(&rt->tl, ZVP_TL_ERR_NONE);
-    zvp_runtime_set_virtual_shutter(false, false);
-    zvp_tl_config_t def_cfg;
-    zvp_tl_default_config(&def_cfg);
-    zvp_tl_init(&rt->tl, &saved_ops);
-    zvp_tl_set_config(&rt->tl, &def_cfg);
-    return 0;
-}
-
-static void mod_tl_shutdown(zvp_runtime_t *rt)
-{
-    if (zvp_tl_is_active(&rt->tl)) {
-        (void)zvp_tl_cancel(&rt->tl, ZVP_TL_ERR_NONE);
-    }
-}
-
-static const zvp_module_t k_mod_timelapse = {
-    .name             = "timelapse",
-    .init             = mod_tl_init,
-    .tick             = mod_tl_tick,
-    .needs_fast_tick  = mod_tl_needs_fast_tick,
-    .on_power_quiesce = mod_tl_power_quiesce,
-    .reset_factory    = mod_tl_reset_factory,
-    .shutdown         = mod_tl_shutdown,
-};
-#endif
-
 #if ZVP_FEAT_DOUBLE_EXP
 static int mod_dexp_init(zvp_runtime_t *rt, uint32_t c1_code)
 {
@@ -1923,9 +1856,6 @@ static const zvp_module_t *const k_modules[] = {
 #endif
 #if ZVP_FEAT_FILM_BRACKET
     &k_mod_fbrk,
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    &k_mod_timelapse,
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     &k_mod_dexp,

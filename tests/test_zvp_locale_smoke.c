@@ -213,16 +213,6 @@ int main(void)
     assert_locale_text(ZVP_TR("原厂", "Stock", "Gốc", "純正", "เดิม", "Bawaan", "原廠"));
     assert_locale_text(ZVP_TR("收藏", "Fav", "Lưu", "お気に入り", "โปรด", "Fav", "收藏"));
     assert_locale_text(ZVP_TR("已藏", "Saved", "Đã lưu", "登録済", "บันทึกแล้ว", "Tersmpn", "已藏"));
-    assert_locale_text(ZVP_TR("延时摄影", "Timelapse", "Timelapse", "タイムラプス", "ไทม์แลปส์", "Timelapse", "延時攝影"));
-    assert_locale_text(ZVP_TR("无限", "Unlimited", "Vô hạn", "無制限", "ไม่จำกัด", "Tak terbatas", "無限"));
-    assert_locale_text(ZVP_TR("无限", "Cont", "Max", "無制限", "ไม่จำกัด", "Kont", "無限"));
-    assert_locale_text(ZVP_TR("建议切入 MF 手动对焦与 M 档后再启动延时连拍",
-                              "Recommended: set MF and Manual exposure before starting",
-                              "Khuyên dùng MF và chế độ M trước khi bắt đầu",
-                              "開始前にMFとMモード設定を推奨",
-                              "แนะนำให้ตั้ง MF และโหมด M ก่อนเริ่ม",
-                              "Disarankan: atur MF dan mode M sebelum mulai",
-                              "建議切入 MF 手動對焦與 M 檔後再啟動延時連拍"));
     assert_locale_text(ZVP_TR("重置", "Reset", "Đặt", "リセット", "รีเซ็ต", "Reset", "重置"));
 
     printf("[PASS] locale smoke tests passed\n");

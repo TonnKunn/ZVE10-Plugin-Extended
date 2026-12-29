@@ -863,7 +863,6 @@ void zvp_runtime_save_prefs(void)
 #if ZVP_ENABLE_AWB_PATCH
     cfg.temp_reserved[0]     = g_rt.awb_opt_enabled ? 1u : 0u;
 #endif
-    cfg.temp_reserved[1]     = g_rt.rec_timer_enabled ? 1u : 0u;
 
     int fd = open(ZVP_PREFS_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
@@ -1362,11 +1361,8 @@ int zvp_runtime_full_reset_cb(void *user_data)
 
     int first_err = 0;
     zvp_ui_reset_state(&rt->ui);
-    /* 温度浮窗与录像计时属于系统页设置，不在任何模块 reset_factory 内，这里统一归零 */
+    /* 温度浮窗属于系统页设置，不在任何模块 reset_factory 内，这里统一归零 */
     rt->temp_display_enabled = false;
-    rt->rec_timer_enabled = false;
-    rt->rec_timer_active = false;
-    rt->rec_elapsed_sec = 0u;
 #if ZVP_FEAT_HIRES
     {
         int movie_rc = zvp_bridge_restore_movie_rec_snapshot();
@@ -1733,8 +1729,6 @@ static void load_prefs_and_apply(void)
     g_rt.awb_opt_enabled = (cfg.version >= ZVP_PREFS_VERSION_V18) &&
                            (cfg.temp_reserved[0] != 0u);
 #endif
-    g_rt.rec_timer_enabled = (cfg.version >= ZVP_PREFS_VERSION_V18) &&
-                             (cfg.temp_reserved[1] != 0u);
 #if ZVP_FEAT_SOUND
     if ((g_rt.shutter_sound_enabled || g_rt.mini_widget_enabled) && !g_rt.sound.prepared) {
         (void)zvp_sound_prepare_current(&g_rt.sound);
@@ -2656,45 +2650,6 @@ static void runtime_on_animate_at(uint64_t now)
         }
     }
 
-    /* 录像计时器：每 200ms 轮询录像状态并在开始/每秒递增时同步右上角状态浮窗 */
-    {
-        static uint64_t s_last_rec_poll_ms = 0u;
-        if (!g_rt.rec_timer_enabled) {
-            if (g_rt.rec_timer_active) {
-                g_rt.rec_timer_active = false;
-                g_rt.rec_elapsed_sec = 0u;
-                zvp_ui_sync_overlay(&g_rt.ui);
-            }
-        } else if (s_last_rec_poll_ms == 0u || (now - s_last_rec_poll_ms) >= 200u) {
-            s_last_rec_poll_ms = now;
-            bool rec_now = zvp_hal_is_movie_recording();
-            bool sync_rec = false;
-            if (rec_now) {
-                if (!g_rt.rec_timer_active) {
-                    g_rt.rec_timer_active = true;
-                    g_rt.rec_start_ms = now;
-                    g_rt.rec_elapsed_sec = 0u;
-                    sync_rec = true;
-                } else {
-                    uint32_t sec = (now >= g_rt.rec_start_ms)
-                                       ? (uint32_t)((now - g_rt.rec_start_ms) / 1000u)
-                                       : 0u;
-                    if (sec != g_rt.rec_elapsed_sec) {
-                        g_rt.rec_elapsed_sec = sec;
-                        sync_rec = true;
-                    }
-                }
-            } else if (g_rt.rec_timer_active) {
-                g_rt.rec_timer_active = false;
-                g_rt.rec_elapsed_sec = 0u;
-                sync_rec = true;
-            }
-            if (sync_rec) {
-                zvp_ui_sync_overlay(&g_rt.ui);
-            }
-        }
-    }
-
     /* 0. 在 UI 主线程安全打印左缘触控/门禁诊断日志（限前 30 条左/右缘 DOWN 或 OPEN_LUT_DRAWER） */
     static uint32_t s_ed_logs = 0u;
     while (g_rt.ed_head != g_rt.ed_tail) {
@@ -3036,11 +2991,8 @@ static void runtime_on_animate_at(uint64_t now)
 #else
     bool lut_badge_overlay_active = false;
 #endif
-    bool rec_timer_overlay_active = !g_rt.input.menu_visible && !g_rt.input.lut_drawer_open &&
-                                    !g_rt.input.playback_active &&
-                                    g_rt.rec_timer_enabled && g_rt.rec_timer_active;
     bool status_overlay_active = temp_overlay_active || awbl_overlay_active ||
-                                 lut_badge_overlay_active || rec_timer_overlay_active;
+                                 lut_badge_overlay_active;
     bool any_display_active = overlay_active || status_overlay_active || pose_overlay_active;
 #if ZVP_FEAT_ASPECT
     bool aspect_active = zvp_aspect_should_display(&g_rt.aspect, g_rt.input.menu_visible);
@@ -3194,9 +3146,6 @@ void zvp_runtime_ui_frame_tick(void)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
                          zvp_fbrk_is_active(&g_rt.fbrk) ||
-#endif
-#if ZVP_FEAT_TIMELAPSE
-                         zvp_tl_is_active(&g_rt.tl) ||
 #endif
                          g_rt.input.c1_is_down || g_rt.input.fn_is_down;
         for (unsigned i = 0; i < ZVP_INPUT_MAX_EXTRA_FLOATS && !want_60hz; ++i) {
@@ -3574,12 +3523,12 @@ bool zvp_runtime_on_exposure_osal_msg(uint32_t msg_id,
 {
     (void)msg_id;
     (void)src_tag;
-#if ZVP_FEAT_SOUND || ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
+#if ZVP_FEAT_SOUND || ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
     zvp_shutter_exp_pkt_t exp_pkt;
     if (!zvp_osal_parse_exposure_pkt_inline(pkt, pkt_len, &exp_pkt)) {
         return false;
     }
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
     __atomic_add_fetch(&g_rt.fb_exp_seq, 1u, __ATOMIC_RELEASE);
 #endif
 #if ZVP_FEAT_SOUND
@@ -4167,7 +4116,7 @@ void _ZN2ux6wgtsys12WidgetSystem16postMouseReleaseEhhNS_4core8MsecTimeE(void *se
 
 uint32_t zvp_runtime_get_exposure_seq(void)
 {
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
     return __atomic_load_n(&g_rt.fb_exp_seq, __ATOMIC_ACQUIRE);
 #else
     return 0u;

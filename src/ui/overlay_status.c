@@ -11,7 +11,7 @@
  * 无底色时用 4 向 1px 黑色文字副本描边保证在画面上的可读性。
  * 仅文本/颜色/位置/显隐变化时置 redraw_pending，由主循环按需渲染。
  * ========================================================================== */
-#define ZVP_OV_WIN_W      360
+#define ZVP_OV_WIN_W      264
 #define ZVP_OV_WIN_H      30
 #define ZVP_OV_WIN_Y      42
 #define ZVP_OV_WIN_RIGHT  628   /* 原厂右上角电池图标右缘（458 + 170） */
@@ -29,8 +29,7 @@
 #endif
 
 enum {
-    OV_REC = 0,
-    OV_AWBL,
+    OV_AWBL = 0,
     OV_BOX,
     OV_BATT,
     OV_ITEM_CNT
@@ -107,7 +106,6 @@ void zvp_ui_overlay_status_build(zvp_ui_t *ui, lv_obj_t *scr)
     lv_obj_clear_flag(s_ov.win, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_ov.win, LV_OBJ_FLAG_HIDDEN);
 
-    ov_item_build(&s_ov.it[OV_REC], s_ov.win, ZVP_COLOR_DANGER_RED);
     ov_item_build(&s_ov.it[OV_AWBL], s_ov.win, ZVP_COLOR_FOCUS_AMBER);
     ov_item_build(&s_ov.it[OV_BOX], s_ov.win, ZVP_COLOR_WHITE);
     ov_item_build(&s_ov.it[OV_BATT], s_ov.win, ZVP_COLOR_EDIT_GREEN);
@@ -193,7 +191,7 @@ static void ov_set_vis(ov_item_t *it, bool vis)
 
 static int32_t ov_gap(int left, int right)
 {
-    if (left == OV_REC || left == OV_AWBL) {
+    if (left == OV_AWBL) {
         return 8;
     }
     if (left == OV_BOX && right == OV_BATT) {
@@ -205,7 +203,7 @@ static int32_t ov_gap(int left, int right)
 /* 从右向左对齐到原厂电池位右缘；只做增量摆放，位置不变不触碰对象 */
 static void ov_relayout(void)
 {
-    static const int k_order[OV_ITEM_CNT] = { OV_REC, OV_AWBL, OV_BOX, OV_BATT };
+    static const int k_order[OV_ITEM_CNT] = { OV_AWBL, OV_BOX, OV_BATT };
     int seq[OV_ITEM_CNT];
     int n = 0;
     int32_t total = 0;
@@ -271,24 +269,7 @@ void zvp_ui_overlay_status_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
         return;
     }
 
-    /* 录像计时（红色 "REC 00:00"）、AWB 锁定指示与机身/电池温度数值 */
-    bool rec_vis = !rt->input.playback_active &&
-                   rt->rec_timer_enabled && rt->rec_timer_active;
-    ov_set_vis(&s_ov.it[OV_REC], rec_vis);
-    if (rec_vis) {
-        uint32_t s = rt->rec_elapsed_sec;
-        char rbuf[24];
-        if (s >= 3600u) {
-            snprintf(rbuf, sizeof(rbuf), "REC %u:%02u:%02u",
-                     (unsigned)(s / 3600u), (unsigned)((s % 3600u) / 60u), (unsigned)(s % 60u));
-        } else {
-            snprintf(rbuf, sizeof(rbuf), "REC %02u:%02u",
-                     (unsigned)(s / 60u), (unsigned)(s % 60u));
-        }
-        ov_set_text(&s_ov.it[OV_REC], rbuf);
-        ov_set_color(&s_ov.it[OV_REC], ZVP_COLOR_DANGER_RED);
-    }
-
+    /* AWB 锁定指示（琥珀色 "AWB-L"）与机身/电池温度数值 */
 #if ZVP_FEAT_REC_LOCK
     bool awbl_vis = !rt->input.playback_active &&
                     zvp_rec_lock_is_awb_locked(&rt->rec_lock);

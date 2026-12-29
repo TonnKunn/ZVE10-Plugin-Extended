@@ -1556,9 +1556,9 @@ int zvp_bridge_init_safety_ops(zvp_safety_platform_ops_t *out_ops)
 }
 #endif
 
-#if (ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE) && !defined(ZVP_HOST_TEST)
-/* 公共 BT 遥控快门桥接（ModelStillRec 7/8 直调）：对焦包围、胶片包围与延时摄影共用，
- * 避免重复实现多套快门触发代码。s2_down=true 按下 S2，is_release_edge=true 释放。 */
+#if (ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET) && !defined(ZVP_HOST_TEST)
+/* 公共 BT 遥控快门桥接（ModelStillRec 7/8 直调）：对焦包围与胶片包围共用，
+ * 避免重复实现两套快门触发代码。s2_down=true 按下 S2，is_release_edge=true 释放。 */
 static int fb_remote_shutter_exec(bool s2_down, bool is_release_edge)
 {
     zvp_runtime_set_virtual_shutter(false, false);
@@ -1583,7 +1583,7 @@ static int fb_remote_shutter_exec(bool s2_down, bool is_release_edge)
     zvp_logf("[fb] modelS1 precheck mid=%d capStatus=%d(ok=%d)", mid, cap_st, st_ok ? 1 : 0);
     return 0;
 }
-#endif /* (ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE) && !ZVP_HOST_TEST */
+#endif /* (ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET) && !ZVP_HOST_TEST */
 
 #if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_ZOOM_LEVER
 bool zvp_bridge_read_lens_focus_state(uint32_t *out_focal_x10,
@@ -1866,84 +1866,6 @@ int zvp_bridge_init_fbracket_ops(zvp_fbrk_platform_ops_t *out_ops)
     return 0;
 }
 #endif /* ZVP_FEAT_FILM_BRACKET */
-
-#if ZVP_FEAT_TIMELAPSE
-#if !defined(ZVP_HOST_TEST)
-static int tl_plat_trigger_shutter(bool s1_down, bool s2_down, bool is_release_edge)
-{
-    (void)s1_down;
-    return fb_remote_shutter_exec(s2_down, is_release_edge);
-}
-
-static bool tl_plat_is_playback_open(void)
-{
-    return zvp_hal_is_playback_open();
-}
-
-static bool tl_plat_is_movie_recording(void)
-{
-    return zvp_hal_is_movie_recording();
-}
-
-static bool tl_plat_is_other_shooting_active(void)
-{
-    zvp_runtime_t *rt = zvp_runtime_get();
-    if (!rt) {
-        return false;
-    }
-    bool busy = false;
-#if ZVP_FEAT_FOCUS_BRACKET
-    busy = busy || zvp_fb_is_running(&rt->fb);
-#endif
-#if ZVP_FEAT_FILM_BRACKET
-    busy = busy || zvp_fbrk_is_active(&rt->fbrk);
-#endif
-#if ZVP_FEAT_DOUBLE_EXP
-    busy = busy || zvp_dexp_is_active(&rt->dexp);
-#endif
-    return busy;
-}
-
-static int tl_plat_write_file(const char *path, const void *buf, size_t len)
-{
-    if (!path || !buf) {
-        return -EINVAL;
-    }
-    const char *slash = strrchr(path, '/');
-    if (slash && slash > path) {
-        char dir[256];
-        size_t dlen = (size_t)(slash - path);
-        if (dlen >= sizeof(dir)) {
-            return -ENAMETOOLONG;
-        }
-        memcpy(dir, path, dlen);
-        dir[dlen] = '\0';
-        return zvp_hal_atomic_write_file(dir, path, buf, len);
-    }
-    return zvp_hal_atomic_write_file("/setting/zvp", path, buf, len);
-}
-#endif /* !ZVP_HOST_TEST */
-
-int zvp_bridge_init_timelapse_ops(zvp_tl_platform_ops_t *out_ops)
-{
-    if (!out_ops) {
-        return -1;
-    }
-    memset(out_ops, 0, sizeof(*out_ops));
-#if !defined(ZVP_HOST_TEST)
-    out_ops->trigger_shutter          = tl_plat_trigger_shutter;
-    out_ops->get_write_still_seq      = zvp_runtime_get_write_still_seq;
-    out_ops->get_exposure_seq         = zvp_runtime_get_exposure_seq;
-    out_ops->is_playback_open         = tl_plat_is_playback_open;
-    out_ops->is_movie_recording       = tl_plat_is_movie_recording;
-    out_ops->is_other_shooting_active = tl_plat_is_other_shooting_active;
-    out_ops->read_file                = zvp_hal_read_file;
-    out_ops->write_file               = tl_plat_write_file;
-    out_ops->log_msg                  = zvp_hal_log_msg;
-#endif
-    return 0;
-}
-#endif /* ZVP_FEAT_TIMELAPSE */
 
 #if ZVP_FEAT_DOUBLE_EXP
 #if !defined(ZVP_HOST_TEST)

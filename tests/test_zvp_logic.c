@@ -28,9 +28,6 @@
 #if ZVP_FEAT_FILM_BRACKET
 #include "zvp_film_bracket.h"
 #endif
-#if ZVP_FEAT_TIMELAPSE
-#include "zvp_timelapse.h"
-#endif
 #if ZVP_FEAT_DOUBLE_EXP
 #include "zvp_double_exp.h"
 #include <unistd.h>
@@ -9388,128 +9385,6 @@ static void test_film_bracket_mutex_and_config(void)
 
 #endif /* ZVP_FEAT_FILM_BRACKET */
 
-#if ZVP_FEAT_TIMELAPSE
-typedef struct mock_tl_state {
-    uint32_t write_seq;
-    uint32_t exp_seq;
-    bool     shutter_held;
-    int      press_calls;
-    int      release_calls;
-    bool     playback;
-    bool     recording;
-    bool     other_active;
-    uint8_t  saved_buf[64];
-    size_t   saved_len;
-} mock_tl_state_t;
-
-static mock_tl_state_t g_mock_tl;
-
-static int mock_tl_trigger_shutter(bool s1_down, bool s2_down, bool is_release_edge)
-{
-    (void)s1_down;
-    if (is_release_edge) {
-        g_mock_tl.shutter_held = false;
-        g_mock_tl.release_calls++;
-    } else if (s2_down) {
-        g_mock_tl.shutter_held = true;
-        g_mock_tl.press_calls++;
-    }
-    return 0;
-}
-
-static uint32_t mock_tl_write_seq(void) { return g_mock_tl.write_seq; }
-static uint32_t mock_tl_exp_seq(void) { return g_mock_tl.exp_seq; }
-static bool mock_tl_playback(void) { return g_mock_tl.playback; }
-static bool mock_tl_recording(void) { return g_mock_tl.recording; }
-static bool mock_tl_other_active(void) { return g_mock_tl.other_active; }
-
-static int mock_tl_read_file(const char *path, void *buf, size_t max_len, size_t *out_len)
-{
-    (void)path;
-    if (g_mock_tl.saved_len == 0u || g_mock_tl.saved_len > max_len) return -1;
-    memcpy(buf, g_mock_tl.saved_buf, g_mock_tl.saved_len);
-    if (out_len) *out_len = g_mock_tl.saved_len;
-    return 0;
-}
-
-static int mock_tl_write_file(const char *path, const void *buf, size_t len)
-{
-    (void)path;
-    if (len > sizeof(g_mock_tl.saved_buf)) return -1;
-    memcpy(g_mock_tl.saved_buf, buf, len);
-    g_mock_tl.saved_len = len;
-    return 0;
-}
-
-static void test_timelapse_state_machine_and_config(void)
-{
-    memset(&g_mock_tl, 0, sizeof(g_mock_tl));
-    zvp_tl_platform_ops_t ops;
-    memset(&ops, 0, sizeof(ops));
-    ops.trigger_shutter          = mock_tl_trigger_shutter;
-    ops.get_write_still_seq      = mock_tl_write_seq;
-    ops.get_exposure_seq         = mock_tl_exp_seq;
-    ops.is_playback_open         = mock_tl_playback;
-    ops.is_movie_recording       = mock_tl_recording;
-    ops.is_other_shooting_active = mock_tl_other_active;
-    ops.read_file                = mock_tl_read_file;
-    ops.write_file               = mock_tl_write_file;
-
-    zvp_tl_ctx_t ctx;
-    zvp_tl_init(&ctx, &ops);
-    assert(ctx.cfg.interval_sec == 5u && ctx.cfg.shot_count == 100u && ctx.cfg.delay_sec == 2u);
-
-    zvp_tl_config_t cfg = { 3u, 2u, 2u };
-    zvp_tl_set_config(&ctx, &cfg);
-    zvp_tl_ctx_t reloaded;
-    zvp_tl_init(&reloaded, &ops);
-    assert(reloaded.cfg.interval_sec == 3u && reloaded.cfg.shot_count == 2u && reloaded.cfg.delay_sec == 2u);
-
-    g_mock_tl.other_active = true;
-    assert(zvp_tl_start(&ctx, 1000u) == -EBUSY);
-    g_mock_tl.other_active = false;
-
-    assert(zvp_tl_start(&ctx, 1000u) == 0);
-    assert(ctx.state == ZVP_TL_DELAY);
-    assert(zvp_tl_remaining_ms(&ctx, 1500u) == 1500u);
-
-    assert(zvp_tl_tick(&ctx, 3000u) == true);
-    assert(ctx.state == ZVP_TL_SHOOT_PRESS);
-    (void)zvp_tl_tick(&ctx, 3010u);
-    assert(ctx.state == ZVP_TL_SHOOT_WAIT_EXP && g_mock_tl.press_calls == 1 && g_mock_tl.shutter_held);
-
-    g_mock_tl.exp_seq = 1u;
-    (void)zvp_tl_tick(&ctx, 3050u);
-    assert(ctx.state == ZVP_TL_SHOOT_RELEASE);
-    (void)zvp_tl_tick(&ctx, 3140u);
-    assert(ctx.state == ZVP_TL_WAIT_WRITE && !g_mock_tl.shutter_held && g_mock_tl.release_calls == 1);
-
-    g_mock_tl.write_seq = 1u;
-    (void)zvp_tl_tick(&ctx, 3500u);
-    assert(ctx.shots_done == 1u && ctx.state == ZVP_TL_WAIT_INTERVAL);
-
-    (void)zvp_tl_tick(&ctx, 6010u);
-    assert(ctx.state == ZVP_TL_SHOOT_PRESS);
-    (void)zvp_tl_tick(&ctx, 6020u);
-    g_mock_tl.exp_seq = 2u;
-    (void)zvp_tl_tick(&ctx, 6060u);
-    (void)zvp_tl_tick(&ctx, 6150u);
-    g_mock_tl.write_seq = 2u;
-    (void)zvp_tl_tick(&ctx, 6400u);
-    assert(ctx.shots_done == 2u && ctx.state == ZVP_TL_IDLE && ctx.finished_ok);
-
-    /* Cancel while shutter held releases BT shutter cleanly */
-    cfg.shot_count = 0u;
-    cfg.delay_sec = 0u;
-    zvp_tl_set_config(&ctx, &cfg);
-    assert(zvp_tl_start(&ctx, 7000u) == 0);
-    (void)zvp_tl_tick(&ctx, 7010u);
-    assert(g_mock_tl.shutter_held);
-    assert(zvp_tl_cancel(&ctx, ZVP_TL_ERR_USER_CANCEL) == 0);
-    assert(!g_mock_tl.shutter_held && ctx.state == ZVP_TL_IDLE);
-}
-#endif /* ZVP_FEAT_TIMELAPSE */
-
 static int g_mock_before_write_cb_calls = 0;
 static uint8_t g_mock_before_write_seen_mask = 0u;
 static zvp_zoom_bk_state_t *g_mock_before_write_state_ptr = NULL;
@@ -12605,9 +12480,6 @@ int main(void)
     test_film_bracket_cancel_playback_recording();
     test_film_bracket_timeouts_and_faults();
     test_film_bracket_mutex_and_config();
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    test_timelapse_state_machine_and_config();
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     test_dexp_blend_math();

@@ -22,9 +22,6 @@
 #if ZVP_FEAT_FILM_BRACKET
 #include "zvp_film_bracket.h"
 #endif
-#if ZVP_FEAT_TIMELAPSE
-#include "zvp_timelapse.h"
-#endif
 #if ZVP_FEAT_DOUBLE_EXP
 #include "zvp_double_exp.h"
 #endif
@@ -147,9 +144,6 @@ int zvp_bridge_focus_drive_step(bool near_to_far, int drive_speed, int *out_nati
 #endif
 #if ZVP_FEAT_FILM_BRACKET
 int zvp_bridge_init_fbracket_ops(zvp_fbrk_platform_ops_t *out_ops);
-#endif
-#if ZVP_FEAT_TIMELAPSE
-int zvp_bridge_init_timelapse_ops(zvp_tl_platform_ops_t *out_ops);
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
 int zvp_bridge_init_dexp_ops(zvp_dexp_platform_ops_t *out_ops);
@@ -514,8 +508,8 @@ typedef struct zvp_runtime {
     uint64_t last_safety_poll_ms;
     uint64_t safety_toast_until_ms;
 #endif
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
-    /* 对焦包围、胶片包围与延时摄影共用的曝光确认序列号，解耦自 FOCUS_BRACKET（Issue #153） */
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
+    /* 对焦包围与胶片包围共用的曝光确认序列号，解耦自 FOCUS_BRACKET（Issue #153） */
     volatile uint32_t fb_exp_seq;
 #endif
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -524,9 +518,6 @@ typedef struct zvp_runtime {
 #endif
 #if ZVP_FEAT_FILM_BRACKET
     zvp_fbrk_ctx_t fbrk;
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    zvp_tl_ctx_t tl;
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     zvp_dexp_ctx_t dexp;
@@ -571,10 +562,6 @@ typedef struct zvp_runtime {
     bool temp_valid;
     int  temp_box_c10;   /* 机身温度 °C×10，-1 无效 */
     int  temp_batt_c10;  /* 电池温度 °C×10，-1 无效 */
-    bool rec_timer_enabled; /* 系统页开关，持久化于 prefs v18 temp_reserved[1] */
-    bool rec_timer_active;
-    uint64_t rec_start_ms;
-    uint32_t rec_elapsed_sec;
     bool native_menu_touch_enabled;
     bool pb_focus_enabled;   /* 回放对焦框总开关（默认开启，随 prefs 持久化） */
 #if ZVP_ENABLE_RAW14_PATCH

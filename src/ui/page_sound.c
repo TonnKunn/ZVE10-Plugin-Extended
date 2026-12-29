@@ -11,9 +11,6 @@ typedef enum {
 #if ZVP_FEAT_FILM_BRACKET
     ZVP_TOOL_SUB_FBRK_CFG,
 #endif
-#if ZVP_FEAT_TIMELAPSE
-    ZVP_TOOL_SUB_TL_CFG,
-#endif
 #if ZVP_FEAT_DOUBLE_EXP
     ZVP_TOOL_SUB_DEXP_CFG,
 #endif
@@ -22,7 +19,7 @@ typedef enum {
 #endif
 } zvp_tool_sub_t;
 
-#define ZVP_TOOL_TOP_COLS   4
+#define ZVP_TOOL_TOP_COLS   3
 #define ZVP_TOOL_CARD_W     196
 #define ZVP_TOOL_CARD_H     176
 #define ZVP_TOOL_CARD_GAP   10
@@ -36,7 +33,7 @@ typedef struct zvp_tools_ui_ctx {
     zvp_tool_sub_t submode;
     lv_obj_t      *bento_box;
 
-    /* 上排最多 4 列紧凑工具卡 */
+    /* 上排 3 列紧凑工具卡：0=对焦包围 1=胶片包围 2=双重曝光 */
     lv_obj_t *top_primary[ZVP_TOOL_TOP_COLS];
     lv_obj_t *top_cfg[ZVP_TOOL_TOP_COLS];
     int       top_col_count;
@@ -72,17 +69,6 @@ typedef struct zvp_tools_ui_ctx {
     lv_obj_t *lbl_dexp_arm;
     lv_obj_t *btn_dexp_cfg;
     lv_obj_t *sub_dexp;
-#endif
-
-#if ZVP_FEAT_TIMELAPSE
-    lv_obj_t *card_tl;
-    lv_obj_t *badge_tl;
-    lv_obj_t *lbl_tl_badge;
-    lv_obj_t *lbl_tl_desc;
-    lv_obj_t *btn_tl_start;
-    lv_obj_t *lbl_tl_start;
-    lv_obj_t *btn_tl_cfg;
-    lv_obj_t *sub_tl;
 #endif
 
 #if ZVP_FEAT_SOUND
@@ -210,12 +196,6 @@ static void tools_enter_subpage(zvp_ui_t *ui, zvp_tool_sub_t sub)
         else lv_obj_add_flag(s_tools.sub_dexp, LV_OBJ_FLAG_HIDDEN);
     }
 #endif
-#if ZVP_FEAT_TIMELAPSE
-    if (s_tools.sub_tl) {
-        if (sub == ZVP_TOOL_SUB_TL_CFG) lv_obj_clear_flag(s_tools.sub_tl, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(s_tools.sub_tl, LV_OBJ_FLAG_HIDDEN);
-    }
-#endif
 #if ZVP_FEAT_FILE_SHARE
     zvp_ui_share_subpage_show(ui, rt, sub == ZVP_TOOL_SUB_SHARE);
 #else
@@ -242,11 +222,6 @@ static void tools_enter_subpage(zvp_ui_t *ui, zvp_tool_sub_t sub)
             focus = zvp_ui_dexp_subpage_initial_focus();
             break;
 #endif
-#if ZVP_FEAT_TIMELAPSE
-        case ZVP_TOOL_SUB_TL_CFG:
-            focus = zvp_ui_tl_subpage_initial_focus();
-            break;
-#endif
 #if ZVP_FEAT_FILE_SHARE
         case ZVP_TOOL_SUB_SHARE:
             focus = zvp_ui_share_subpage_initial_focus();
@@ -262,7 +237,7 @@ static void tools_enter_subpage(zvp_ui_t *ui, zvp_tool_sub_t sub)
     }
 }
 
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE || ZVP_FEAT_DOUBLE_EXP || ZVP_FEAT_FILE_SHARE
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP || ZVP_FEAT_FILE_SHARE
 static void tools_exit_to_bento(zvp_ui_t *ui)
 {
     zvp_tool_sub_t prev = s_tools.submode;
@@ -304,13 +279,6 @@ static void on_fb_start_clicked(lv_event_t *e)
 #if ZVP_FEAT_DOUBLE_EXP
         if (zvp_dexp_is_active(&rt->dexp)) {
             zvp_logf("[fb] start refused: double exposure armed");
-            zvp_ui_refresh(&rt->ui);
-            return;
-        }
-#endif
-#if ZVP_FEAT_TIMELAPSE
-        if (zvp_tl_is_active(&rt->tl)) {
-            zvp_logf("[fb] start refused: timelapse active");
             zvp_ui_refresh(&rt->ui);
             return;
         }
@@ -368,23 +336,6 @@ static void on_dexp_cfg_clicked(lv_event_t *e)
 }
 #endif
 
-#if ZVP_FEAT_TIMELAPSE
-static void on_tl_start_clicked(lv_event_t *e)
-{
-    (void)e;
-    zvp_runtime_t *rt = zvp_runtime_get();
-    if (!rt) return;
-    zvp_ui_tl_toggle_start(rt, "touch_tile");
-}
-
-static void on_tl_cfg_clicked(lv_event_t *e)
-{
-    (void)e;
-    zvp_runtime_t *rt = zvp_runtime_get();
-    if (rt) tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_TL_CFG);
-}
-#endif
-
 #if ZVP_FEAT_SOUND
 static void on_snd_enable_clicked(lv_event_t *e)
 {
@@ -437,8 +388,8 @@ static void on_snd_test_clicked(lv_event_t *e)
 }
 #endif /* ZVP_FEAT_SOUND */
 
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE || ZVP_FEAT_DOUBLE_EXP
-/* 上排紧凑工具卡：按启用列数自动等宽排布 (1=608 / 2=299 / 3=196 / 4=144, gap=10) */
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP
+/* 上排紧凑工具卡：按启用列数自动等宽排布 (1=608 / 2=299 / 3=196, gap=10) */
 static void build_top_card(lv_obj_t *parent, int col, int total_cols,
                            lv_obj_t **out_card, lv_obj_t **out_badge, lv_obj_t **out_badge_lbl,
                            lv_obj_t **out_desc, lv_obj_t **out_btn_primary, lv_obj_t **out_lbl_primary,
@@ -446,35 +397,35 @@ static void build_top_card(lv_obj_t *parent, int col, int total_cols,
                            const char *title, const char *primary_txt,
                            lv_event_cb_t on_primary, lv_event_cb_t on_cfg)
 {
-    int32_t card_w = (total_cols >= 4) ? 144 : ((total_cols == 3) ? ZVP_TOOL_CARD_W : ((total_cols == 2) ? 299 : 608));
+    int32_t card_w = (total_cols == 3) ? ZVP_TOOL_CARD_W : ((total_cols == 2) ? 299 : 608);
     int32_t x = 16 + col * (card_w + ZVP_TOOL_CARD_GAP);
     lv_obj_t *card = zvp_ui_make_panel(parent, x, ZVP_TOOL_TOP_Y, card_w, ZVP_TOOL_CARD_H, LV_OPA_COVER);
     lv_obj_set_style_bg_color(card, ZVP_COLOR_M1_CARD, 0);
 
-    lv_obj_t *lt = zvp_ui_make_label(card, title, (total_cols >= 4) ? &zvp_font_zh18 : &zvp_font_zh24, ZVP_COLOR_WHITE);
-    lv_obj_set_pos(lt, (total_cols >= 4) ? 8 : 12, 8);
-    lv_obj_set_width(lt, card_w - ((total_cols >= 4) ? 62 : 74));
+    lv_obj_t *lt = zvp_ui_make_label(card, title, &zvp_font_zh24, ZVP_COLOR_WHITE);
+    lv_obj_set_pos(lt, 12, 8);
+    lv_obj_set_width(lt, card_w - 74);
     lv_label_set_long_mode(lt, LV_LABEL_LONG_CLIP);
 
     lv_obj_t *badge = zvp_ui_make_m1_badge(card, out_badge_lbl);
-    lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, (total_cols >= 4) ? -6 : -8, 10);
+    lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, -8, 10);
 
     lv_obj_t *desc = zvp_ui_make_label(card, "", &zvp_font_zh18, ZVP_COLOR_TEXT_SUB);
-    lv_obj_set_pos(desc, (total_cols >= 4) ? 8 : 12, 42);
-    lv_obj_set_width(desc, card_w - ((total_cols >= 4) ? 16 : 24));
+    lv_obj_set_pos(desc, 12, 42);
+    lv_obj_set_width(desc, card_w - 24);
     lv_label_set_long_mode(desc, LV_LABEL_LONG_CLIP);
 
     lv_obj_t *bp = lv_button_create(card);
-    lv_obj_set_pos(bp, (total_cols >= 4) ? 8 : 12, 86);
-    lv_obj_set_size(bp, card_w - ((total_cols >= 4) ? 16 : 24), 36);
+    lv_obj_set_pos(bp, 12, 86);
+    lv_obj_set_size(bp, card_w - 24, 36);
     zvp_ui_style_m1_mini_btn(bp, ZVP_UI_TONE_AMBER);
     if (on_primary) lv_obj_add_event_cb(bp, on_primary, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *lp = zvp_ui_make_label(bp, primary_txt, (total_cols >= 4) ? &zvp_font_zh18 : &zvp_font_zh20, ZVP_COLOR_FOCUS_AMBER);
+    lv_obj_t *lp = zvp_ui_make_label(bp, primary_txt, &zvp_font_zh20, ZVP_COLOR_FOCUS_AMBER);
     lv_obj_center(lp);
 
     lv_obj_t *bc = lv_button_create(card);
-    lv_obj_set_pos(bc, (total_cols >= 4) ? 8 : 12, 128);
-    lv_obj_set_size(bc, card_w - ((total_cols >= 4) ? 16 : 24), 34);
+    lv_obj_set_pos(bc, 12, 128);
+    lv_obj_set_size(bc, card_w - 24, 34);
     zvp_ui_style_m1_mini_btn(bc, ZVP_UI_TONE_NEUTRAL);
     if (on_cfg) lv_obj_add_event_cb(bc, on_cfg, LV_EVENT_CLICKED, NULL);
     lv_obj_t *lc = zvp_ui_make_label(bc, ZVP_TR("参数配置 >", "Config >", "Cài đặt >", "設定 >", "ตั้งค่า >", "Atur >", "引數配置 >"),
@@ -507,8 +458,7 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
 
     const int top_total = (ZVP_FEAT_FOCUS_BRACKET ? 1 : 0) +
                           (ZVP_FEAT_FILM_BRACKET ? 1 : 0) +
-                          (ZVP_FEAT_DOUBLE_EXP ? 1 : 0) +
-                          (ZVP_FEAT_TIMELAPSE ? 1 : 0);
+                          (ZVP_FEAT_DOUBLE_EXP ? 1 : 0);
     (void)top_total;
 
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -553,21 +503,6 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
                        on_dexp_arm_clicked, on_dexp_cfg_clicked);
         s_tools.top_primary[col] = s_tools.btn_dexp_arm;
         s_tools.top_cfg[col] = s_tools.btn_dexp_cfg;
-    }
-#endif
-
-#if ZVP_FEAT_TIMELAPSE
-    {
-        int col = s_tools.top_col_count++;
-        build_top_card(s_tools.bento_box, col, top_total,
-                       &s_tools.card_tl, &s_tools.badge_tl, &s_tools.lbl_tl_badge,
-                       &s_tools.lbl_tl_desc, &s_tools.btn_tl_start, &s_tools.lbl_tl_start,
-                       &s_tools.btn_tl_cfg,
-                       ZVP_TR("延时摄影", "Timelapse", "Timelapse", "タイムラプス", "ไทม์แลปส์", "Timelapse", "延時攝影"),
-                       ZVP_TR("立即启动", "Start", "Bắt đầu", "開始", "เริ่ม", "Mulai", "立即啟動"),
-                       on_tl_start_clicked, on_tl_cfg_clicked);
-        s_tools.top_primary[col] = s_tools.btn_tl_start;
-        s_tools.top_cfg[col] = s_tools.btn_tl_cfg;
     }
 #endif
 
@@ -713,23 +648,11 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
     lv_obj_add_flag(s_tools.sub_dexp, LV_OBJ_FLAG_HIDDEN);
     zvp_ui_dexp_subpage_build(ui, s_tools.sub_dexp, tools_exit_to_bento);
 #endif
-
-#if ZVP_FEAT_TIMELAPSE
-    s_tools.sub_tl = lv_obj_create(page);
-    lv_obj_set_pos(s_tools.sub_tl, 0, 0);
-    lv_obj_set_size(s_tools.sub_tl, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_style_bg_opa(s_tools.sub_tl, 0, 0);
-    lv_obj_set_style_border_width(s_tools.sub_tl, 0, 0);
-    lv_obj_set_style_pad_all(s_tools.sub_tl, 0, 0);
-    lv_obj_clear_flag(s_tools.sub_tl, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_tools.sub_tl, LV_OBJ_FLAG_HIDDEN);
-    zvp_ui_tl_subpage_build(ui, s_tools.sub_tl, tools_exit_to_bento);
-#endif
 }
 
 static void tools_build_layers(zvp_ui_t *ui, lv_obj_t *scr)
 {
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE || ZVP_FEAT_DOUBLE_EXP
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP
 #if ZVP_FEAT_DOUBLE_EXP
     /* 鬼影层先建（位于 HUD/菜单之下），HUD 后建 */
     zvp_ui_dexp_ghost_build(ui, scr);
@@ -739,9 +662,6 @@ static void tools_build_layers(zvp_ui_t *ui, lv_obj_t *scr)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
     zvp_ui_fbrk_hud_build(ui, scr);
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    zvp_ui_tl_hud_build(ui, scr);
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     zvp_ui_dexp_hud_build(ui, scr);
@@ -825,23 +745,6 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     zvp_ui_dexp_subpage_refresh(ui, rt);
 #endif
 
-#if ZVP_FEAT_TIMELAPSE
-    char tls[96];
-    bool tl_act = false;
-    zvp_ui_tl_format_summary(rt, tls, sizeof(tls), &tl_act);
-    zvp_ui_set_label_if_changed(s_tools.lbl_tl_desc, tls);
-    zvp_ui_set_m1_card_active(s_tools.card_tl, tl_act);
-    zvp_ui_set_m1_badge(s_tools.badge_tl, s_tools.lbl_tl_badge,
-                        tl_act ? ZVP_TR("拍摄中", "Running", "Đang chạy", "動作中", "กำลังถ่าย", "Berjalan", "拍攝中")
-                               : ZVP_TR("未启用", "Idle", "Tắt", "停止", "ปิด", "Mati", "未啟用"),
-                        tl_act ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
-    zvp_ui_set_mini_btn_tone(s_tools.btn_tl_start, tl_act ? ZVP_UI_TONE_RED : ZVP_UI_TONE_AMBER);
-    zvp_ui_set_label_if_changed(s_tools.lbl_tl_start,
-                                tl_act ? ZVP_TR("停止拍摄", "Stop", "Dừng", "停止", "หยุด", "Henti", "停止拍攝")
-                                       : ZVP_TR("立即启动", "Start", "Bắt đầu", "開始", "เริ่ม", "Mulai", "立即啟動"));
-    zvp_ui_tl_subpage_refresh(ui, rt);
-#endif
-
 #if ZVP_FEAT_SOUND
     zvp_ui_set_mini_btn_tone(s_tools.btn_snd_enable,
                              rt->shutter_sound_enabled ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
@@ -919,7 +822,7 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 
 static void tools_sync_overlay(zvp_ui_t *ui, const zvp_runtime_t *rt)
 {
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE || ZVP_FEAT_DOUBLE_EXP
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP
     bool base_ok = rt && !rt->input.menu_visible && !rt->input.lut_drawer_open &&
                    !rt->input.playback_active;
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -929,10 +832,6 @@ static void tools_sync_overlay(zvp_ui_t *ui, const zvp_runtime_t *rt)
 #if ZVP_FEAT_FILM_BRACKET
     bool show_fbrk_hud = base_ok && zvp_fbrk_is_active(&rt->fbrk);
     zvp_ui_fbrk_hud_sync(ui, show_fbrk_hud);
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    bool show_tl_hud = base_ok && zvp_tl_is_active(&rt->tl);
-    zvp_ui_tl_hud_sync(ui, show_tl_hud);
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     bool show_ghost = base_ok && zvp_dexp_ghost_visible(&rt->dexp);
@@ -957,9 +856,6 @@ static lv_obj_t *tools_initial_focus(void)
 #if ZVP_FEAT_DOUBLE_EXP
     if (s_tools.submode == ZVP_TOOL_SUB_DEXP_CFG) return zvp_ui_dexp_subpage_initial_focus();
 #endif
-#if ZVP_FEAT_TIMELAPSE
-    if (s_tools.submode == ZVP_TOOL_SUB_TL_CFG) return zvp_ui_tl_subpage_initial_focus();
-#endif
 #if ZVP_FEAT_FILE_SHARE
     if (s_tools.submode == ZVP_TOOL_SUB_SHARE) return zvp_ui_share_subpage_initial_focus();
 #endif
@@ -983,17 +879,12 @@ static bool tools_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act
         return zvp_ui_dexp_subpage_on_key(ui, rt, act_mask);
     }
 #endif
-#if ZVP_FEAT_TIMELAPSE
-    if (s_tools.submode == ZVP_TOOL_SUB_TL_CFG) {
-        return zvp_ui_tl_subpage_on_key(ui, rt, act_mask);
-    }
-#endif
 #if ZVP_FEAT_FILE_SHARE
     if (s_tools.submode == ZVP_TOOL_SUB_SHARE) {
         return zvp_ui_share_subpage_on_key(ui, rt, act_mask);
     }
 #endif
-#if !ZVP_FEAT_FOCUS_BRACKET && !ZVP_FEAT_FILM_BRACKET && !ZVP_FEAT_TIMELAPSE && !ZVP_FEAT_DOUBLE_EXP && !ZVP_FEAT_FILE_SHARE
+#if !ZVP_FEAT_FOCUS_BRACKET && !ZVP_FEAT_FILM_BRACKET && !ZVP_FEAT_DOUBLE_EXP && !ZVP_FEAT_FILE_SHARE
     (void)ui;
     (void)rt;
     (void)act_mask;
@@ -1048,12 +939,6 @@ static void tools_trigger_primary(zvp_runtime_t *rt, int col)
         return;
     }
 #endif
-#if ZVP_FEAT_TIMELAPSE
-    if (s_tools.top_primary[col] == s_tools.btn_tl_start) {
-        on_tl_start_clicked(NULL);
-        return;
-    }
-#endif
     (void)rt;
 }
 
@@ -1074,12 +959,6 @@ static void tools_trigger_cfg(int col)
 #if ZVP_FEAT_DOUBLE_EXP
     if (s_tools.top_cfg[col] == s_tools.btn_dexp_cfg) {
         on_dexp_cfg_clicked(NULL);
-        return;
-    }
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    if (s_tools.top_cfg[col] == s_tools.btn_tl_cfg) {
-        on_tl_cfg_clicked(NULL);
         return;
     }
 #endif
@@ -1220,9 +1099,6 @@ static void tools_on_leave(zvp_ui_t *ui, zvp_runtime_t *rt)
 #if ZVP_FEAT_DOUBLE_EXP
     zvp_ui_dexp_reset_state();
 #endif
-#if ZVP_FEAT_TIMELAPSE
-    zvp_ui_tl_reset_state();
-#endif
     if (s_tools.submode != ZVP_TOOL_SUB_BENTO) {
         tools_enter_subpage(ui, ZVP_TOOL_SUB_BENTO);
     }
@@ -1239,9 +1115,6 @@ static void tools_reset_state(void)
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     zvp_ui_dexp_reset_state();
-#endif
-#if ZVP_FEAT_TIMELAPSE
-    zvp_ui_tl_reset_state();
 #endif
 }
 

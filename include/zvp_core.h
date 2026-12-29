@@ -45,9 +45,6 @@
 #ifndef ZVP_FEAT_FILM_BRACKET
 #define ZVP_FEAT_FILM_BRACKET 1
 #endif
-#ifndef ZVP_FEAT_TIMELAPSE
-#define ZVP_FEAT_TIMELAPSE 1
-#endif
 #ifndef ZVP_FEAT_DOUBLE_EXP
 #define ZVP_FEAT_DOUBLE_EXP 1
 #endif
