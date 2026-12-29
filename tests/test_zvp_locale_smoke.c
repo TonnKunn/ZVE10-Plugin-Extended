@@ -190,6 +190,15 @@ int main(void)
     assert(strcmp(zvp_zoom_func_label(ZVP_ZOOM_FUNC_LUT_DRAWER, ZVP_LABEL_ID), "Laci Filter") == 0);
     assert(strcmp(zvp_zoom_func_label(ZVP_ZOOM_FUNC_WB, ZVP_LABEL_TW), "白平衡") == 0);
     assert(strcmp(zvp_zoom_func_label(ZVP_ZOOM_FUNC_LUT_DRAWER, ZVP_LABEL_TW), "濾鏡抽屜") == 0);
+    assert(strcmp(zvp_zoom_func_label(ZVP_ZOOM_FUNC_FOCUS_FAR, ZVP_LABEL_EN), "MF Focus Far") == 0);
+    assert(strcmp(zvp_zoom_func_label(ZVP_ZOOM_FUNC_FOCUS_NEAR, ZVP_LABEL_EN), "MF Focus Near") == 0);
+    assert_locale_text(ZVP_TR("手动对焦·远", "MF Focus Far", "Lấy nét xa",
+                              "MF 遠距離", "ปรับโฟกัสไกล", "MF Fokus Jauh", "手動對焦·遠"));
+    assert_locale_text(ZVP_TR("手动对焦·近", "MF Focus Near", "Lấy nét gần",
+                              "MF 近距離", "ปรับโฟกัสใกล้", "MF Fokus Dekat", "手動對焦·近"));
+    assert_locale_text(ZVP_TR("精细", "Fine", "Mịn", "微調整", "ละเอียด", "Halus", "精細"));
+    assert_locale_text(ZVP_TR("中速", "Medium", "Vừa", "標準", "กลาง", "Sedang", "中速"));
+    assert_locale_text(ZVP_TR("快速", "Fast", "Nhanh", "高速", "เร็ว", "Cepat", "快速"));
 
 #if ZVP_FEAT_PALETTE
     /* 7. Palette & UI i18n check */

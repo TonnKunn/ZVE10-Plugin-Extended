@@ -780,8 +780,10 @@ void zvp_runtime_save_prefs(void)
     cfg.zoom_t_func = (uint8_t)g_rt.input.zoom_t_func;
     /* v8 kept these bytes zero. A tag also rejects stale reserved bytes. */
     cfg.zoom_reserved[0] = 0xd5u;
+    uint8_t mf_spd_code = (uint8_t)((zvp_input_clamp_zoom_focus_speed(g_rt.input.zoom_focus_speed) + 1u) & 3u);
     cfg.zoom_reserved[1] = (g_rt.input.dial_reverse ? 1u : 0u) |
-                           (g_rt.input.dial_center_enabled ? 2u : 0u);
+                           (g_rt.input.dial_center_enabled ? 2u : 0u) |
+                           (uint8_t)(mf_spd_code << 2);
     cfg.zoom_bk_saved = 0u;
     memset(cfg.zoom_bk_orig, 0, sizeof(cfg.zoom_bk_orig));
     cfg.zoom_bk_reserved[0] = 0u;
@@ -1538,9 +1540,13 @@ static void load_prefs_and_apply(void)
                                  ? zvp_zoom_migrate_v5_func(cfg.zoom_t_func)
                                  : (zvp_zoom_func_t)cfg.zoom_t_func;
         if (cfg.version >= ZVP_PREFS_VERSION_V13 && cfg.zoom_reserved[0] == 0xd5u &&
-            cfg.zoom_reserved[1] <= 3u) {
+            cfg.zoom_reserved[1] <= 15u) {
             g_rt.input.dial_reverse = (cfg.zoom_reserved[1] & 1u) != 0;
             g_rt.input.dial_center_enabled = (cfg.zoom_reserved[1] & 2u) != 0;
+            uint8_t mf_spd_code = (uint8_t)((cfg.zoom_reserved[1] >> 2) & 3u);
+            if (mf_spd_code >= 1u && mf_spd_code <= 3u) {
+                zvp_input_set_zoom_focus_speed(&g_rt.input, (uint8_t)(mf_spd_code - 1u));
+            }
         }
         zvp_input_set_zoom_map(&g_rt.input, wf, tf);
     }
@@ -4476,11 +4482,15 @@ void *_ZN12InputService11createEventEmh(void *self, unsigned long ev_id, unsigne
         }
         /* 防御性拦截：若禁用 W/T 且不在回放模式，阻止旁路变焦事件漏进 createEvent；回放模式恢复变焦杆缩放 */
         uint32_t base_s = ev32_s & 0xFFFFFFF0u;
-        if (base_s == ZVP_KEY_ZOOM_W && g_rt.input.zoom_w_func == ZVP_ZOOM_FUNC_DISABLE &&
+        if (base_s == ZVP_KEY_ZOOM_W &&
+            (g_rt.input.zoom_w_func == ZVP_ZOOM_FUNC_DISABLE ||
+             zvp_zoom_is_focus_func(g_rt.input.zoom_w_func)) &&
             !is_playback_open_fast()) {
             return NULL;
         }
-        if (base_s == ZVP_KEY_ZOOM_T && g_rt.input.zoom_t_func == ZVP_ZOOM_FUNC_DISABLE &&
+        if (base_s == ZVP_KEY_ZOOM_T &&
+            (g_rt.input.zoom_t_func == ZVP_ZOOM_FUNC_DISABLE ||
+             zvp_zoom_is_focus_func(g_rt.input.zoom_t_func)) &&
             !is_playback_open_fast()) {
             return NULL;
         }

@@ -1370,15 +1370,150 @@ static const zvp_module_t k_mod_color_cal = {
 };
 #endif /* ZVP_FEAT_COLOR_CAL */
 
+#define ZVP_ZOOM_FOCUS_STEP_GAP_MS 280u
+
 static int mod_input_init(zvp_runtime_t *rt, uint32_t c1_code)
 {
     zvp_input_init(&rt->input, c1_code);
+#if ZVP_FEAT_ZOOM_LEVER
+    rt->handled_zoom_focus_far_seq = __atomic_load_n(&rt->input.zoom_focus_far_req_seq, __ATOMIC_ACQUIRE);
+    rt->handled_zoom_focus_near_seq = __atomic_load_n(&rt->input.zoom_focus_near_req_seq, __ATOMIC_ACQUIRE);
+    rt->zoom_focus_last_drive_ms = 0u;
+    rt->zoom_focus_pending_dir = 0u;
+    rt->zoom_focus_warned_hold = false;
+#endif
     return 0;
+}
+
+static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
+                           bool *out_need_ui_refresh, bool *out_need_overlay_sync)
+{
+    (void)out_need_ui_refresh;
+    (void)out_need_overlay_sync;
+#if ZVP_FEAT_ZOOM_LEVER && !defined(ZVP_HOST_TEST)
+    if (!rt) {
+        return false;
+    }
+    uint32_t far_seq = __atomic_load_n(&rt->input.zoom_focus_far_req_seq, __ATOMIC_ACQUIRE);
+    uint32_t near_seq = __atomic_load_n(&rt->input.zoom_focus_near_req_seq, __ATOMIC_ACQUIRE);
+    bool far_held = __atomic_load_n(&rt->input.zoom_focus_far_held, __ATOMIC_ACQUIRE) != 0u;
+    bool near_held = __atomic_load_n(&rt->input.zoom_focus_near_held, __ATOMIC_ACQUIRE) != 0u;
+
+    bool blocked = zvp_runtime_is_power_quiescing() || !rt->guard_cleared ||
+                   (rt->wake_quiet_until_ms != 0u &&
+                    now_ms < rt->wake_quiet_until_ms + ZVP_WAKE_EXTRA_SETTLE_MS) ||
+                   rt->input.menu_visible || rt->input.lut_drawer_open ||
+                   rt->input.playback_active
+#if ZVP_FEAT_FOCUS_BRACKET
+                   || zvp_fb_is_running(&rt->fb)
+#endif
+                   ;
+    if (blocked) {
+        rt->handled_zoom_focus_far_seq = far_seq;
+        rt->handled_zoom_focus_near_seq = near_seq;
+        rt->zoom_focus_pending_dir = 0u;
+        rt->zoom_focus_warned_hold = false;
+        return false;
+    }
+
+    if (far_seq != rt->handled_zoom_focus_far_seq) {
+        rt->handled_zoom_focus_far_seq = far_seq;
+        rt->zoom_focus_pending_dir = 1u;
+        rt->zoom_focus_warned_hold = false;
+    }
+    if (near_seq != rt->handled_zoom_focus_near_seq) {
+        rt->handled_zoom_focus_near_seq = near_seq;
+        rt->zoom_focus_pending_dir = 2u;
+        rt->zoom_focus_warned_hold = false;
+    }
+
+    uint8_t dir = rt->zoom_focus_pending_dir;
+    if (dir == 0u) {
+        if (far_held && !near_held) {
+            dir = 1u;
+        } else if (near_held && !far_held) {
+            dir = 2u;
+        } else {
+            rt->zoom_focus_warned_hold = false;
+            return false;
+        }
+    }
+
+    if (rt->zoom_focus_last_drive_ms != 0u &&
+        now_ms >= rt->zoom_focus_last_drive_ms &&
+        (now_ms - rt->zoom_focus_last_drive_ms) < ZVP_ZOOM_FOCUS_STEP_GAP_MS) {
+        return false;
+    }
+
+    rt->zoom_focus_pending_dir = 0u;
+
+    uint32_t fx10 = 0u;
+    bool has_elec = false;
+    bool fm_valid = false;
+    int32_t fm = 0;
+    bool fd_valid = false;
+    int32_t fd = 0;
+    bool mb_valid = false;
+    int32_t mb = 0;
+    (void)zvp_bridge_read_lens_focus_state(&fx10, &has_elec, &fm_valid, &fm,
+                                           &fd_valid, &fd, &mb_valid, &mb);
+    if (!has_elec) {
+        if (!rt->zoom_focus_warned_hold) {
+            rt->zoom_focus_warned_hold = true;
+            zvp_logf("[zfocus] skip dir=%s: no electronic lens", (dir == 1u) ? "FAR" : "NEAR");
+        }
+        return false;
+    }
+    if (!fm_valid || fm != 1) {
+        if (!rt->zoom_focus_warned_hold) {
+            rt->zoom_focus_warned_hold = true;
+            zvp_logf("[zfocus] skip dir=%s: requires MF mode (mode=%d valid=%d)",
+                     (dir == 1u) ? "FAR" : "NEAR", (int)fm, fm_valid ? 1 : 0);
+        }
+        return false;
+    }
+
+    int spd = zvp_zoom_focus_drive_speed_for_preset(rt->input.zoom_focus_speed);
+    int native_rc = 0;
+    int rc = zvp_bridge_focus_drive_step(dir == 1u, spd, &native_rc);
+    rt->zoom_focus_last_drive_ms = now_ms;
+    if (!rt->zoom_focus_warned_hold || rc != 0 || native_rc != 0) {
+        rt->zoom_focus_warned_hold = true;
+        zvp_logf("[zfocus] FocusDrive dir=%s spd=%d pre_fd=%d(v=%d) mf=%d native_rc=%d rc=%d",
+                 (dir == 1u) ? "FAR" : "NEAR", spd, (int)fd, fd_valid ? 1 : 0, (int)mb, native_rc, rc);
+    }
+#else
+    (void)rt;
+    (void)now_ms;
+#endif
+    return false;
+}
+
+static void mod_input_power_quiesce(zvp_runtime_t *rt)
+{
+    if (!rt) return;
+    __atomic_store_n(&rt->input.zoom_focus_far_held, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&rt->input.zoom_focus_near_held, 0u, __ATOMIC_RELEASE);
+    rt->input.zoom_w_is_down = false;
+    rt->input.zoom_t_is_down = false;
+#if ZVP_FEAT_ZOOM_LEVER
+    rt->zoom_focus_pending_dir = 0u;
+    rt->zoom_focus_warned_hold = false;
+#endif
 }
 
 static bool mod_input_needs_fast_tick(const zvp_runtime_t *rt, uint64_t now_ms)
 {
     (void)now_ms;
+#if ZVP_FEAT_ZOOM_LEVER
+    if (__atomic_load_n(&rt->input.zoom_focus_far_held, __ATOMIC_ACQUIRE) != 0u ||
+        __atomic_load_n(&rt->input.zoom_focus_near_held, __ATOMIC_ACQUIRE) != 0u ||
+        rt->zoom_focus_pending_dir != 0u ||
+        __atomic_load_n(&rt->input.zoom_focus_far_req_seq, __ATOMIC_ACQUIRE) != rt->handled_zoom_focus_far_seq ||
+        __atomic_load_n(&rt->input.zoom_focus_near_req_seq, __ATOMIC_ACQUIRE) != rt->handled_zoom_focus_near_seq) {
+        return true;
+    }
+#endif
     return zvp_input_has_active_overlay(&rt->input) ||
            rt->input.c1_is_down || rt->input.fn_is_down || rt->input.del_is_down ||
            zvp_input_center_pending(&rt->input) ||
@@ -1389,6 +1524,7 @@ static int mod_input_reset_factory(zvp_runtime_t *rt)
 {
     zvp_input_set_c1_mode(&rt->input, ZVP_C1_MODE_SHORT_EXCLUSIVE);
     zvp_input_set_zoom_map(&rt->input, ZVP_ZOOM_FUNC_STOCK, ZVP_ZOOM_FUNC_STOCK);
+    zvp_input_set_zoom_focus_speed(&rt->input, 1u);
     zvp_input_set_safety_hotkey(&rt->input, 0u);
     int zoom_rc = zvp_runtime_sync_zoom_backup();
     zvp_input_set_auto_flip(&rt->input, true);
@@ -1537,10 +1673,12 @@ static const zvp_module_t k_mod_rec_lock = {
 #endif /* ZVP_FEAT_REC_LOCK */
 
 static const zvp_module_t k_mod_input = {
-    .name            = "input",
-    .init            = mod_input_init,
-    .needs_fast_tick = mod_input_needs_fast_tick,
-    .reset_factory   = mod_input_reset_factory,
+    .name             = "input",
+    .init             = mod_input_init,
+    .tick             = mod_input_tick,
+    .needs_fast_tick  = mod_input_needs_fast_tick,
+    .on_power_quiesce = mod_input_power_quiesce,
+    .reset_factory    = mod_input_reset_factory,
 };
 
 #if ZVP_FEAT_CRAW

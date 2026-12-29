@@ -4101,8 +4101,8 @@ static void test_zoom_lever_remap(void)
     assert(zvp_input_is_zoom_keycode(ZVP_KEY_ZOOM_T_AUX));
     assert(!zvp_input_is_zoom_keycode(ZVP_KEY_ISO));
 
-    /* 验证全部 28 个配置项的标签与目标键码表有效性（虚拟模式拨盘、姿势引导与手动 AWB 锁定不占原厂键槽） */
-    assert(ZVP_ZOOM_FUNC_COUNT == 28);
+    /* 验证全部 30 个配置项的标签与目标键码表有效性（虚拟模式拨盘、姿势引导、手动 AWB 锁定与 MF 拨杆对焦不占原厂键槽） */
+    assert(ZVP_ZOOM_FUNC_COUNT == 30);
     for (uint32_t f = 0u; f < ZVP_ZOOM_FUNC_COUNT; f++) {
         const char *zh = zvp_zoom_func_label((zvp_zoom_func_t)f, ZVP_LABEL_ZH);
         const char *en = zvp_zoom_func_label((zvp_zoom_func_t)f, ZVP_LABEL_EN);
@@ -4114,7 +4114,8 @@ static void test_zoom_lever_remap(void)
             f == ZVP_ZOOM_FUNC_STOCK || f == ZVP_ZOOM_FUNC_DISABLE ||
             f == ZVP_ZOOM_FUNC_SAFETY_SHUTTER || f == ZVP_ZOOM_FUNC_LUT_DRAWER ||
             f == ZVP_ZOOM_FUNC_MODE_DIAL || f == ZVP_ZOOM_FUNC_POSE_GUIDE ||
-            f == ZVP_ZOOM_FUNC_AWB_LOCK) {
+            f == ZVP_ZOOM_FUNC_AWB_LOCK ||
+            f == ZVP_ZOOM_FUNC_FOCUS_FAR || f == ZVP_ZOOM_FUNC_FOCUS_NEAR) {
             assert(kc == 0u);
         } else {
             assert((kc & 0xFFFF0000u) == 0x15010000u);
@@ -12427,6 +12428,40 @@ static void test_rec_lock_state_machine_and_zoom_lever(void)
     uint32_t act_r = zvp_input_process_key(&ist, ZVP_KEY_ZOOM_W, false, 14050u);
     assert(act_r == ZVP_ACT_CONSUME_SYS);
     assert(ist.awb_lock_toggle_seq == 1u);
+
+    /* 9. 变焦拨杆手动对焦 (W=远 / T=近)：不占虚拟槽，按压更新序数与持续按住标志，松开/切菜单清零 */
+    assert(zvp_zoom_func_selectable(ZVP_ZOOM_FUNC_FOCUS_FAR));
+    assert(zvp_zoom_func_selectable(ZVP_ZOOM_FUNC_FOCUS_NEAR));
+    assert(zvp_zoom_is_focus_func(ZVP_ZOOM_FUNC_FOCUS_FAR));
+    assert(zvp_zoom_is_focus_func(ZVP_ZOOM_FUNC_FOCUS_NEAR));
+    assert(!zvp_zoom_is_focus_func(ZVP_ZOOM_FUNC_STOCK));
+    zvp_zoom_build_slot_plan(ZVP_ZOOM_FUNC_FOCUS_FAR, ZVP_ZOOM_FUNC_FOCUS_NEAR, &plan);
+    assert(plan.vslot_used == 0u && plan.w_keycode == 0u && plan.t_keycode == 0u);
+
+    zvp_input_init(&ist, ZVP_KEY_C1_DEFAULT);
+    assert(ist.zoom_focus_speed == 1u);
+    assert(zvp_zoom_focus_drive_speed_for_preset(0u) == 0);
+    assert(zvp_zoom_focus_drive_speed_for_preset(1u) == 2);
+    assert(zvp_zoom_focus_drive_speed_for_preset(2u) == 3);
+    zvp_input_set_zoom_focus_speed(&ist, 99u);
+    assert(ist.zoom_focus_speed == 1u);
+    zvp_input_set_zoom_focus_speed(&ist, 2u);
+    assert(ist.zoom_focus_speed == 2u);
+
+    zvp_input_set_zoom_map(&ist, ZVP_ZOOM_FUNC_FOCUS_FAR, ZVP_ZOOM_FUNC_FOCUS_NEAR);
+    assert(zvp_input_process_key(&ist, ZVP_KEY_ZOOM_W, true, 15000u) == ZVP_ACT_CONSUME_SYS);
+    assert(ist.zoom_focus_far_req_seq == 1u && ist.zoom_focus_far_held == 1u && ist.zoom_focus_near_held == 0u);
+    assert(zvp_input_process_key(&ist, ZVP_KEY_ZOOM_W_AUX, true, 15003u) == ZVP_ACT_CONSUME_SYS);
+    assert(ist.zoom_focus_far_req_seq == 1u);
+    assert(zvp_input_process_key(&ist, ZVP_KEY_ZOOM_W, false, 15300u) == ZVP_ACT_CONSUME_SYS);
+    assert(ist.zoom_focus_far_held == 0u);
+
+    assert(zvp_input_process_key(&ist, ZVP_KEY_ZOOM_T, true, 16000u) == ZVP_ACT_CONSUME_SYS);
+    assert(ist.zoom_focus_near_req_seq == 1u && ist.zoom_focus_near_held == 1u);
+    ist.menu_visible = true;
+    assert(zvp_input_process_key(&ist, ZVP_KEY_ZOOM_T, false, 16100u) == ZVP_ACT_CONSUME_SYS);
+    assert(ist.zoom_focus_near_held == 0u);
+    ist.menu_visible = false;
 #endif
 
     printf("  [OK] test_rec_lock_state_machine_and_zoom_lever\n");
