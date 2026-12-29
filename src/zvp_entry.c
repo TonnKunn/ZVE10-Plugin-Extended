@@ -2991,8 +2991,15 @@ static void runtime_on_animate_at(uint64_t now)
 #else
     bool lut_badge_overlay_active = false;
 #endif
+#if ZVP_FEAT_ZOOM_LEVER
+    bool zfocus_overlay_active = !g_rt.input.menu_visible && !g_rt.input.lut_drawer_open &&
+                                 !g_rt.input.playback_active &&
+                                 g_rt.zoom_focus_hud_until_ms != 0u;
+#else
+    bool zfocus_overlay_active = false;
+#endif
     bool status_overlay_active = temp_overlay_active || awbl_overlay_active ||
-                                 lut_badge_overlay_active;
+                                 lut_badge_overlay_active || zfocus_overlay_active;
     bool any_display_active = overlay_active || status_overlay_active || pose_overlay_active;
 #if ZVP_FEAT_ASPECT
     bool aspect_active = zvp_aspect_should_display(&g_rt.aspect, g_rt.input.menu_visible);

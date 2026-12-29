@@ -630,6 +630,12 @@ typedef struct zvp_runtime {
     uint64_t zoom_focus_last_drive_ms;
     uint8_t  zoom_focus_pending_dir; /* 0=无, 1=向远, 2=向近 */
     bool     zoom_focus_warned_hold;
+    uint64_t zoom_focus_hud_until_ms;
+    int32_t  zoom_focus_hud_dist;
+    bool     zoom_focus_hud_dist_valid;
+    uint8_t  zoom_focus_hud_state; /* 0=off, 1=far, 2=near, 3=warn_af, 4=warn_nolens, 5=err */
+    int      zoom_focus_hud_err;
+    bool     zoom_focus_post_pending;
 #endif
     zvp_zoom_bk_state_t zoom_bk;
     zvp_native_bridge_t bridge;
