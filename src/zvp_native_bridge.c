@@ -1845,6 +1845,25 @@ static bool tl_plat_is_other_shooting_active(void)
 #endif
     return busy;
 }
+
+static int tl_plat_write_file(const char *path, const void *buf, size_t len)
+{
+    if (!path || !buf) {
+        return -EINVAL;
+    }
+    const char *slash = strrchr(path, '/');
+    if (slash && slash > path) {
+        char dir[256];
+        size_t dlen = (size_t)(slash - path);
+        if (dlen >= sizeof(dir)) {
+            return -ENAMETOOLONG;
+        }
+        memcpy(dir, path, dlen);
+        dir[dlen] = '\0';
+        return zvp_hal_atomic_write_file(dir, path, buf, len);
+    }
+    return zvp_hal_atomic_write_file("/setting/zvp", path, buf, len);
+}
 #endif /* !ZVP_HOST_TEST */
 
 int zvp_bridge_init_timelapse_ops(zvp_tl_platform_ops_t *out_ops)
@@ -1861,7 +1880,7 @@ int zvp_bridge_init_timelapse_ops(zvp_tl_platform_ops_t *out_ops)
     out_ops->is_movie_recording       = tl_plat_is_movie_recording;
     out_ops->is_other_shooting_active = tl_plat_is_other_shooting_active;
     out_ops->read_file                = zvp_hal_read_file;
-    out_ops->write_file               = zvp_hal_write_file;
+    out_ops->write_file               = tl_plat_write_file;
     out_ops->log_msg                  = zvp_hal_log_msg;
 #endif
     return 0;
