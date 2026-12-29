@@ -69,6 +69,10 @@ on:
         description: "[工具] 胶片模拟包围 (依赖 LUT)"
         type: boolean
         default: false
+      feat_timelapse:
+        description: "[工具] 内置定时连拍与延时摄影"
+        type: boolean
+        default: false
       feat_double_exp:
         description: "[工具] 机内双重曝光"
         type: boolean
@@ -150,6 +154,7 @@ jobs:
           F_SAFETY_SHUTTER: ${{ inputs.feat_safety_shutter }}
           F_FOCUS_BRACKET: ${{ inputs.feat_focus_bracket }}
           F_FILM_BRACKET: ${{ inputs.feat_film_bracket }}
+          F_TIMELAPSE: ${{ inputs.feat_timelapse }}
           F_DOUBLE_EXP: ${{ inputs.feat_double_exp }}
           F_POSE_GUIDE: ${{ inputs.feat_pose_guide }}
           F_SOUND: ${{ inputs.feat_sound }}
@@ -192,6 +197,7 @@ jobs:
           -DZVP_FEAT_SAFETY_SHUTTER=$(to_onoff "$F_SAFETY_SHUTTER")
           -DZVP_FEAT_FOCUS_BRACKET=$(to_onoff "$F_FOCUS_BRACKET")
           -DZVP_FEAT_FILM_BRACKET=$(to_onoff "$F_FILM_BRACKET")
+          -DZVP_FEAT_TIMELAPSE=$(to_onoff "$F_TIMELAPSE")
           -DZVP_FEAT_DOUBLE_EXP=$(to_onoff "$F_DOUBLE_EXP")
           -DZVP_FEAT_POSE_GUIDE=$(to_onoff "$F_POSE_GUIDE")
           -DZVP_FEAT_SOUND=$(to_onoff "$F_SOUND")

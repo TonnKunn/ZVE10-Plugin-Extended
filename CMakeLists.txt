@@ -41,6 +41,7 @@ option(ZVP_FEAT_HIRES "启用视频采样与码率增强 (4.9K 超采 / 全幅�
 option(ZVP_FEAT_SAFETY_SHUTTER "启用自定义安全快门模块" ON)
 option(ZVP_FEAT_FOCUS_BRACKET "启用对焦包围模块" ON)
 option(ZVP_FEAT_FILM_BRACKET "启用胶片模拟包围模块 (依赖 ZVP_FEAT_LUT)" ON)
+option(ZVP_FEAT_TIMELAPSE "启用内置定时连拍与延时摄影模块" ON)
 option(ZVP_FEAT_DOUBLE_EXP "启用双重曝光模块" ON)
 option(ZVP_FEAT_POSE_GUIDE "启用人像姿势线稿引导模块" ON)
 option(ZVP_FEAT_SOUND "启用自定义快门音与左上角迷你浮窗" ON)
@@ -78,6 +79,7 @@ set(ZVP_ALL_FEATURES
     SAFETY_SHUTTER
     FOCUS_BRACKET
     FILM_BRACKET
+    TIMELAPSE
     DOUBLE_EXP
     POSE_GUIDE
     SOUND
@@ -291,6 +293,9 @@ endif()
 if(ZVP_EFF_FEAT_FILM_BRACKET)
     list(APPEND ZVP_LOGIC_SOURCES src/zvp_film_bracket.c)
 endif()
+if(ZVP_EFF_FEAT_TIMELAPSE)
+    list(APPEND ZVP_LOGIC_SOURCES src/zvp_timelapse.c)
+endif()
 if(ZVP_EFF_FEAT_DOUBLE_EXP)
     list(APPEND ZVP_LOGIC_SOURCES src/zvp_double_exp.c)
 endif()
@@ -443,7 +448,7 @@ if(NOT ZVP_BUILD_HOST_TESTS)
     if(ZVP_EFF_FEAT_HIRES OR ZVP_EFF_FEAT_SAFETY_SHUTTER OR ZVP_EFF_FEAT_VIDEO_META OR ZVP_EFF_FEAT_FILTER_LOG OR ZVP_EFF_FEAT_REC_LOCK OR ZVP_EFF_RAW14_PATCH OR ZVP_EFF_AWB_PATCH)
         list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/page_hires.c)
     endif()
-    if(ZVP_EFF_FEAT_FOCUS_BRACKET OR ZVP_EFF_FEAT_FILM_BRACKET OR ZVP_EFF_FEAT_DOUBLE_EXP OR ZVP_EFF_FEAT_SOUND OR ZVP_EFF_FEAT_FILE_SHARE)
+    if(ZVP_EFF_FEAT_FOCUS_BRACKET OR ZVP_EFF_FEAT_FILM_BRACKET OR ZVP_EFF_FEAT_TIMELAPSE OR ZVP_EFF_FEAT_DOUBLE_EXP OR ZVP_EFF_FEAT_SOUND OR ZVP_EFF_FEAT_FILE_SHARE)
         list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/page_sound.c)
     endif()
     if(ZVP_EFF_FEAT_ASPECT)
@@ -466,6 +471,9 @@ if(NOT ZVP_BUILD_HOST_TESTS)
     endif()
     if(ZVP_EFF_FEAT_FILM_BRACKET)
         list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/page_film_bracket.c)
+    endif()
+    if(ZVP_EFF_FEAT_TIMELAPSE)
+        list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/page_timelapse.c)
     endif()
     if(ZVP_EFF_FEAT_DOUBLE_EXP)
         list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/page_double_exp.c)

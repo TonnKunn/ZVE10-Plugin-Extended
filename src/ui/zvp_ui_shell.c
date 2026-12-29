@@ -399,7 +399,7 @@ void zvp_ui_refresh(zvp_ui_t *ui)
             zvp_ui_overlay_lut_badge_refresh(ui, rt);
         }
 #endif
-        if (rt->temp_display_enabled) {
+        if (rt->temp_display_enabled || rt->rec_timer_enabled) {
             zvp_ui_overlay_status_refresh(ui, rt);
         }
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -410,6 +410,12 @@ void zvp_ui_refresh(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
         if (zvp_fbrk_is_active(&rt->fbrk) && k_page_ops[ZVP_PAGE_TOOLS] &&
+            k_page_ops[ZVP_PAGE_TOOLS]->refresh) {
+            k_page_ops[ZVP_PAGE_TOOLS]->refresh(ui, rt);
+        }
+#endif
+#if ZVP_FEAT_TIMELAPSE
+        if (zvp_tl_is_active(&rt->tl) && k_page_ops[ZVP_PAGE_TOOLS] &&
             k_page_ops[ZVP_PAGE_TOOLS]->refresh) {
             k_page_ops[ZVP_PAGE_TOOLS]->refresh(ui, rt);
         }
@@ -550,6 +556,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
     bool show_toast = false;
     bool show_fb_hud = false;
     bool show_fbrk_hud = false;
+    bool show_tl_hud = false;
     bool show_dexp_hud = false;
     bool show_dexp_ghost = false;
     bool show_pose = false;
@@ -563,6 +570,9 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
     show_fbrk_hud = (!show_menu && !show_drawer && !pb_open && zvp_fbrk_is_active(&rt->fbrk));
+#endif
+#if ZVP_FEAT_TIMELAPSE
+    show_tl_hud = (!show_menu && !show_drawer && !pb_open && zvp_tl_is_active(&rt->tl));
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     show_dexp_hud = (!show_menu && !show_drawer && !pb_open && zvp_dexp_is_active(&rt->dexp));
@@ -579,7 +589,9 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #else
     bool show_awbl = false;
 #endif
-    bool show_status = show_temp || show_awbl;
+    bool show_rec_timer = (!show_menu && !show_drawer && !pb_open &&
+                           rt->rec_timer_enabled && rt->rec_timer_active);
+    bool show_status = show_temp || show_awbl || show_rec_timer;
 
 #if ZVP_FEAT_ASPECT
     bool show_aspect = zvp_aspect_should_display(&rt->aspect,
@@ -603,7 +615,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 
     bool need_overlay = show_menu || show_drawer || show_mini || show_pal || show_pal_picker ||
                         show_aspect || show_toast || show_pb_focus || show_fb_hud || show_fbrk_hud ||
-                        show_dexp_hud || show_dexp_ghost || show_pose || show_status ||
+                        show_tl_hud || show_dexp_hud || show_dexp_ghost || show_pose || show_status ||
                         show_lut_badge;
     static bool s_was_overlay = false;
 
@@ -615,7 +627,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
             if (rt->lvgl.initialized && !ui->built) {
                 if (show_menu || show_drawer || show_mini || show_pal ||
                     show_aspect || show_toast || show_fb_hud || show_fbrk_hud ||
-                    show_dexp_hud || show_dexp_ghost || show_pose || show_status ||
+                    show_tl_hud || show_dexp_hud || show_dexp_ghost || show_pose || show_status ||
                     show_lut_badge) {
                     zvp_ui_build(ui);
 #if ZVP_FEAT_PB_FOCUS
@@ -678,7 +690,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
                                   ZVP_PAL_PICKER_X, ZVP_PAL_PICKER_Y,
                                   ZVP_PAL_PICKER_W, ZVP_PAL_PICKER_H);
         zvp_input_set_extra_float(&rt->input, 2u,
-                                  show_fb_hud || show_dexp_hud || show_fbrk_hud,
+                                  show_fb_hud || show_dexp_hud || show_fbrk_hud || show_tl_hud,
                                   show_fb_hud ? ZVP_FB_HUD_X
                                               : (show_dexp_hud ? ZVP_DEXP_HUD_X : ZVP_FBRK_HUD_X),
                                   show_fb_hud ? ZVP_FB_HUD_Y
@@ -828,7 +840,7 @@ bool zvp_ui_handle_nav_key(zvp_ui_t *ui, uint32_t act_mask)
         return false;
     }
 
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE || ZVP_FEAT_DOUBLE_EXP
     if (!rt->input.menu_visible && !rt->input.lut_drawer_open &&
         rt->input.extra_floats[2].visible && (act_mask & ZVP_ACT_NAV_ENTER)) {
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -844,6 +856,11 @@ bool zvp_ui_handle_nav_key(zvp_ui_t *ui, uint32_t act_mask)
 #if ZVP_FEAT_FILM_BRACKET
         if (zvp_fbrk_is_active(&rt->fbrk)) {
             return zvp_ui_fbrk_hud_on_key(ui, rt, act_mask);
+        }
+#endif
+#if ZVP_FEAT_TIMELAPSE
+        if (zvp_tl_is_active(&rt->tl)) {
+            return zvp_ui_tl_hud_on_key(ui, rt, act_mask);
         }
 #endif
     }
@@ -943,6 +960,9 @@ void zvp_ui_reset_state(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
     zvp_ui_fbrk_reset_state();
+#endif
+#if ZVP_FEAT_TIMELAPSE
+    zvp_ui_tl_reset_state();
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     zvp_ui_dexp_reset_state();

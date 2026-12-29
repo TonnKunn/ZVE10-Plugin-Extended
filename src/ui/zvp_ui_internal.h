@@ -10,7 +10,7 @@
 
 #define ZVP_UI_HAS_DISPLAY (ZVP_FEAT_COLOR_CAL || ZVP_FEAT_ASPECT || ZVP_FEAT_POSE_GUIDE || ZVP_FEAT_PALETTE || ZVP_FEAT_PB_FOCUS)
 #define ZVP_UI_HAS_IMAGING (ZVP_FEAT_HIRES || ZVP_FEAT_SAFETY_SHUTTER || ZVP_FEAT_VIDEO_META || ZVP_FEAT_FILTER_LOG || ZVP_FEAT_REC_LOCK || ZVP_ENABLE_RAW14_PATCH || ZVP_ENABLE_AWB_PATCH)
-#define ZVP_UI_HAS_TOOLS   (ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP || ZVP_FEAT_SOUND || ZVP_FEAT_FILE_SHARE)
+#define ZVP_UI_HAS_TOOLS   (ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE || ZVP_FEAT_DOUBLE_EXP || ZVP_FEAT_SOUND || ZVP_FEAT_FILE_SHARE)
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -244,6 +244,7 @@ void      zvp_ui_aspect_format_summary(const zvp_runtime_t *rt, char *buf, size_
                                        bool *out_active);
 void      zvp_ui_aspect_sync_overlay(zvp_ui_t *ui, const zvp_runtime_t *rt);
 void      zvp_ui_aspect_workbench_reset_state(void);
+void      zvp_aspect_try_apply_desqueeze(uint8_t mode);
 #endif
 
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -275,6 +276,22 @@ void      zvp_ui_fbrk_format_summary(const zvp_runtime_t *rt, char *buf, size_t 
                                      bool *out_active);
 void      zvp_ui_fbrk_toggle_arm(zvp_runtime_t *rt, const char *src);
 void      zvp_ui_fbrk_reset_state(void);
+#endif
+
+#if ZVP_FEAT_TIMELAPSE
+void      zvp_ui_tl_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
+                                  void (*on_exit)(zvp_ui_t *ui));
+void      zvp_ui_tl_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt);
+lv_obj_t *zvp_ui_tl_subpage_initial_focus(void);
+bool      zvp_ui_tl_subpage_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask);
+void      zvp_ui_tl_hud_build(zvp_ui_t *ui, lv_obj_t *scr);
+void      zvp_ui_tl_hud_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt);
+void      zvp_ui_tl_hud_sync(zvp_ui_t *ui, bool show_hud);
+bool      zvp_ui_tl_hud_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask);
+void      zvp_ui_tl_format_summary(const zvp_runtime_t *rt, char *buf, size_t cap,
+                                   bool *out_active);
+void      zvp_ui_tl_toggle_start(zvp_runtime_t *rt, const char *src);
+void      zvp_ui_tl_reset_state(void);
 #endif
 
 #if ZVP_FEAT_DOUBLE_EXP

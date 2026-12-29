@@ -762,6 +762,7 @@ void zvp_runtime_save_prefs(void)
     cfg.aspect_style = (uint8_t)g_rt.aspect.style;
     cfg.aspect_guide = (uint8_t)g_rt.aspect.guide;
     cfg.aspect_par_mode = (uint8_t)g_rt.aspect.par_mode;
+    cfg.aspect_reserved[2] = (uint8_t)g_rt.aspect.desqueeze;
 #endif
 #if ZVP_FEAT_NATIVE_TOUCH
     cfg.aspect_reserved[0] = g_rt.native_menu_touch_enabled ? 0u : 1u;
@@ -861,6 +862,7 @@ void zvp_runtime_save_prefs(void)
 #if ZVP_ENABLE_AWB_PATCH
     cfg.temp_reserved[0]     = g_rt.awb_opt_enabled ? 1u : 0u;
 #endif
+    cfg.temp_reserved[1]     = g_rt.rec_timer_enabled ? 1u : 0u;
 
     int fd = open(ZVP_PREFS_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
@@ -1359,8 +1361,11 @@ int zvp_runtime_full_reset_cb(void *user_data)
 
     int first_err = 0;
     zvp_ui_reset_state(&rt->ui);
-    /* 温度浮窗属于系统页设置，不在任何模块 reset_factory 内，这里统一归零 */
+    /* 温度浮窗与录像计时属于系统页设置，不在任何模块 reset_factory 内，这里统一归零 */
     rt->temp_display_enabled = false;
+    rt->rec_timer_enabled = false;
+    rt->rec_timer_active = false;
+    rt->rec_elapsed_sec = 0u;
 #if ZVP_FEAT_HIRES
     {
         int movie_rc = zvp_bridge_restore_movie_rec_snapshot();
@@ -1499,6 +1504,12 @@ static void load_prefs_and_apply(void)
         if (cfg.aspect_par_mode < (uint8_t)ZVP_ASPECT_PAR_COUNT) {
             g_rt.aspect.par_mode = (zvp_aspect_par_mode_t)cfg.aspect_par_mode;
         }
+        if (cfg.aspect_reserved[2] < (uint8_t)ZVP_ASPECT_DESQ_COUNT) {
+            zvp_aspect_set_desqueeze(&g_rt.aspect,
+                                     (zvp_aspect_desqueeze_t)cfg.aspect_reserved[2]);
+        }
+        __atomic_store_n(&g_rt.aspect_desqueeze_mode,
+                         (uint8_t)g_rt.aspect.desqueeze, __ATOMIC_RELEASE);
         zvp_aspect_set_enabled(&g_rt.aspect, cfg.aspect_enabled != 0u);
         zvp_aspect_recompute(&g_rt.aspect, zvp_input_is_ui_rotated_180(&g_rt.input));
 #endif
@@ -1723,6 +1734,8 @@ static void load_prefs_and_apply(void)
     g_rt.awb_opt_enabled = (cfg.version >= ZVP_PREFS_VERSION_V18) &&
                            (cfg.temp_reserved[0] != 0u);
 #endif
+    g_rt.rec_timer_enabled = (cfg.version >= ZVP_PREFS_VERSION_V18) &&
+                             (cfg.temp_reserved[1] != 0u);
 #if ZVP_FEAT_SOUND
     if ((g_rt.shutter_sound_enabled || g_rt.mini_widget_enabled) && !g_rt.sound.prepared) {
         (void)zvp_sound_prepare_current(&g_rt.sound);
@@ -2644,6 +2657,45 @@ static void runtime_on_animate_at(uint64_t now)
         }
     }
 
+    /* 录像计时器：每 200ms 轮询录像状态并在开始/每秒递增时同步右上角状态浮窗 */
+    {
+        static uint64_t s_last_rec_poll_ms = 0u;
+        if (!g_rt.rec_timer_enabled) {
+            if (g_rt.rec_timer_active) {
+                g_rt.rec_timer_active = false;
+                g_rt.rec_elapsed_sec = 0u;
+                zvp_ui_sync_overlay(&g_rt.ui);
+            }
+        } else if (s_last_rec_poll_ms == 0u || (now - s_last_rec_poll_ms) >= 200u) {
+            s_last_rec_poll_ms = now;
+            bool rec_now = zvp_hal_is_movie_recording();
+            bool sync_rec = false;
+            if (rec_now) {
+                if (!g_rt.rec_timer_active) {
+                    g_rt.rec_timer_active = true;
+                    g_rt.rec_start_ms = now;
+                    g_rt.rec_elapsed_sec = 0u;
+                    sync_rec = true;
+                } else {
+                    uint32_t sec = (now >= g_rt.rec_start_ms)
+                                       ? (uint32_t)((now - g_rt.rec_start_ms) / 1000u)
+                                       : 0u;
+                    if (sec != g_rt.rec_elapsed_sec) {
+                        g_rt.rec_elapsed_sec = sec;
+                        sync_rec = true;
+                    }
+                }
+            } else if (g_rt.rec_timer_active) {
+                g_rt.rec_timer_active = false;
+                g_rt.rec_elapsed_sec = 0u;
+                sync_rec = true;
+            }
+            if (sync_rec) {
+                zvp_ui_sync_overlay(&g_rt.ui);
+            }
+        }
+    }
+
     /* 0. 在 UI 主线程安全打印左缘触控/门禁诊断日志（限前 30 条左/右缘 DOWN 或 OPEN_LUT_DRAWER） */
     static uint32_t s_ed_logs = 0u;
     while (g_rt.ed_head != g_rt.ed_tail) {
@@ -2985,8 +3037,11 @@ static void runtime_on_animate_at(uint64_t now)
 #else
     bool lut_badge_overlay_active = false;
 #endif
+    bool rec_timer_overlay_active = !g_rt.input.menu_visible && !g_rt.input.lut_drawer_open &&
+                                    !g_rt.input.playback_active &&
+                                    g_rt.rec_timer_enabled && g_rt.rec_timer_active;
     bool status_overlay_active = temp_overlay_active || awbl_overlay_active ||
-                                 lut_badge_overlay_active;
+                                 lut_badge_overlay_active || rec_timer_overlay_active;
     bool any_display_active = overlay_active || status_overlay_active || pose_overlay_active;
 #if ZVP_FEAT_ASPECT
     bool aspect_active = zvp_aspect_should_display(&g_rt.aspect, g_rt.input.menu_visible);
@@ -3140,6 +3195,9 @@ void zvp_runtime_ui_frame_tick(void)
 #endif
 #if ZVP_FEAT_FILM_BRACKET
                          zvp_fbrk_is_active(&g_rt.fbrk) ||
+#endif
+#if ZVP_FEAT_TIMELAPSE
+                         zvp_tl_is_active(&g_rt.tl) ||
 #endif
                          g_rt.input.c1_is_down || g_rt.input.fn_is_down;
         for (unsigned i = 0; i < ZVP_INPUT_MAX_EXTRA_FLOATS && !want_60hz; ++i) {
@@ -3517,12 +3575,12 @@ bool zvp_runtime_on_exposure_osal_msg(uint32_t msg_id,
 {
     (void)msg_id;
     (void)src_tag;
-#if ZVP_FEAT_SOUND || ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
+#if ZVP_FEAT_SOUND || ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
     zvp_shutter_exp_pkt_t exp_pkt;
     if (!zvp_osal_parse_exposure_pkt_inline(pkt, pkt_len, &exp_pkt)) {
         return false;
     }
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
     __atomic_add_fetch(&g_rt.fb_exp_seq, 1u, __ATOMIC_RELEASE);
 #endif
 #if ZVP_FEAT_SOUND
@@ -4110,7 +4168,7 @@ void _ZN2ux6wgtsys12WidgetSystem16postMouseReleaseEhhNS_4core8MsecTimeE(void *se
 
 uint32_t zvp_runtime_get_exposure_seq(void)
 {
-#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_TIMELAPSE
     return __atomic_load_n(&g_rt.fb_exp_seq, __ATOMIC_ACQUIRE);
 #else
     return 0u;
@@ -4839,6 +4897,98 @@ static void observe_vdf_yuv_rect(void *vdf_self, const void *prm_buf, const char
     }
 }
 
+#if ZVP_FEAT_ASPECT
+static pthread_mutex_t s_vdf41_mu = PTHREAD_MUTEX_INITIALIZER;
+static fn_vdf_set_yuv_t s_real_vdf_set_yuv = NULL;
+static void *s_vdf41_self = NULL;
+static uint8_t s_vdf41_last_prm[128];
+static size_t s_vdf41_last_prm_len = 0u;
+static bool s_vdf41_last_prm_valid = false;
+static int16_t s_vdf41_orig_x = 0;
+static int16_t s_vdf41_orig_y = 0;
+static int16_t s_vdf41_orig_w = 0;
+static int16_t s_vdf41_orig_h = 0;
+static __thread bool t_vdf41_internal_call = false;
+
+static size_t calc_vdf_prm_copy_len(const void *prm)
+{
+    if (!prm) {
+        return 0u;
+    }
+    uintptr_t off = (uintptr_t)prm & 4095u;
+    size_t page_rem = (size_t)(4096u - off);
+    if (page_rem < 28u) {
+        return 0u;
+    }
+    return (page_rem > sizeof(s_vdf41_last_prm)) ? sizeof(s_vdf41_last_prm) : page_rem;
+}
+
+void zvp_aspect_try_apply_desqueeze(uint8_t mode)
+{
+    zvp_aspect_desqueeze_t dm = (mode < (uint8_t)ZVP_ASPECT_DESQ_COUNT)
+                                    ? (zvp_aspect_desqueeze_t)mode
+                                    : ZVP_ASPECT_DESQ_OFF;
+    if (should_bypass_all()) {
+        return;
+    }
+
+    fn_vdf_set_yuv_t fn = __atomic_load_n(&s_real_vdf_set_yuv, __ATOMIC_ACQUIRE);
+    if (!fn) {
+        fn = (fn_vdf_set_yuv_t)dlsym(RTLD_NEXT, "_ZN17OBJAVBBCBASECLASS5VdfCh12setYUVLayoutERKN3VDF28VDF_PRM_INPUT_SET_YUV_LAYOUTE");
+        if (fn) {
+            __atomic_store_n(&s_real_vdf_set_yuv, fn, __ATOMIC_RELEASE);
+        }
+    }
+
+    void *vdf_self = NULL;
+    uint8_t buf[sizeof(s_vdf41_last_prm)];
+    size_t copy_len = 0u;
+    bool valid = false;
+    int16_t ox = 0, oy = 0, ow = 0, oh = 0;
+
+    pthread_mutex_lock(&s_vdf41_mu);
+    if (s_vdf41_self && s_vdf41_last_prm_valid && s_vdf41_last_prm_len >= 28u) {
+        vdf_self = s_vdf41_self;
+        copy_len = s_vdf41_last_prm_len;
+        memcpy(buf, s_vdf41_last_prm, copy_len);
+        ox = s_vdf41_orig_x;
+        oy = s_vdf41_orig_y;
+        ow = s_vdf41_orig_w;
+        oh = s_vdf41_orig_h;
+        valid = true;
+    }
+    pthread_mutex_unlock(&s_vdf41_mu);
+
+    if (!valid || !fn) {
+        zvp_logf("[aspect] exp_desq armed (%s): waiting for VdfCh(41) setYUVLayout trigger",
+                 zvp_aspect_desqueeze_name(dm));
+        return;
+    }
+
+    if (g_rt.aspect.hw.camera_in_menu || g_rt.aspect.hw.camera_in_playback) {
+        zvp_logf("[aspect] exp_desq deferred (%s): camera in menu/playback",
+                 zvp_aspect_desqueeze_name(dm));
+        return;
+    }
+
+    int16_t new_y = oy;
+    int16_t new_h = oh;
+    if (dm != ZVP_ASPECT_DESQ_OFF) {
+        zvp_aspect_compute_desqueeze_rect(ox, oy, ow, oh, dm, &new_y, &new_h);
+    }
+    *(int16_t *)(buf + 22u) = new_y;
+    *(int16_t *)(buf + 26u) = new_h;
+
+    t_vdf41_internal_call = true;
+    int rc = fn(vdf_self, buf);
+    t_vdf41_internal_call = false;
+    zvp_logf("[aspect] exp_desq apply(%s): (%d,%d,%d,%d) -> (%d,%d,%d,%d) rc=%d",
+             zvp_aspect_desqueeze_name(dm),
+             (int)ox, (int)oy, (int)ow, (int)oh,
+             (int)ox, (int)new_y, (int)ow, (int)new_h, rc);
+}
+#endif /* ZVP_FEAT_ASPECT */
+
 int _ZN17OBJAVBBCBASECLASS5VdfCh12setYUVLayoutERKN3VDF28VDF_PRM_INPUT_SET_YUV_LAYOUTE(void *self, const void *prm)
 {
     static fn_vdf_set_yuv_t real_fn = NULL;
@@ -4847,12 +4997,81 @@ int _ZN17OBJAVBBCBASECLASS5VdfCh12setYUVLayoutERKN3VDF28VDF_PRM_INPUT_SET_YUV_LA
         fn = (fn_vdf_set_yuv_t)dlsym(RTLD_NEXT, "_ZN17OBJAVBBCBASECLASS5VdfCh12setYUVLayoutERKN3VDF28VDF_PRM_INPUT_SET_YUV_LAYOUTE");
         if (fn) {
             __atomic_store_n(&real_fn, fn, __ATOMIC_RELEASE);
+#if ZVP_FEAT_ASPECT
+            __atomic_store_n(&s_real_vdf_set_yuv, fn, __ATOMIC_RELEASE);
+#endif
         }
     }
+
+#if ZVP_FEAT_ASPECT
+    if (!t_vdf41_internal_call && self && prm && !should_bypass_all()) {
+        uint16_t ch = *(const uint16_t *)((const uint8_t *)self + 0x24u);
+        const uint8_t *p = (const uint8_t *)prm;
+        int16_t dst_x = *(const int16_t *)(p + 20u);
+        int16_t dst_y = *(const int16_t *)(p + 22u);
+        int16_t dst_w = *(const int16_t *)(p + 24u);
+        int16_t dst_h = *(const int16_t *)(p + 26u);
+
+        if (ch == 41u && dst_w >= 160 && dst_h >= 120 &&
+            dst_x >= 0 && dst_y >= 0 &&
+            (int32_t)dst_x + (int32_t)dst_w <= ZVP_SCREEN_WIDTH &&
+            (int32_t)dst_y + (int32_t)dst_h <= ZVP_SCREEN_HEIGHT) {
+            size_t copy_len = calc_vdf_prm_copy_len(prm);
+            if (copy_len >= 28u) {
+                pthread_mutex_lock(&s_vdf41_mu);
+                s_vdf41_self = self;
+                memcpy(s_vdf41_last_prm, prm, copy_len);
+                s_vdf41_last_prm_len = copy_len;
+                s_vdf41_orig_x = dst_x;
+                s_vdf41_orig_y = dst_y;
+                s_vdf41_orig_w = dst_w;
+                s_vdf41_orig_h = dst_h;
+                s_vdf41_last_prm_valid = true;
+                pthread_mutex_unlock(&s_vdf41_mu);
+            }
+
+            uint8_t dm_raw = __atomic_load_n(&g_rt.aspect_desqueeze_mode, __ATOMIC_ACQUIRE);
+            if (dm_raw > (uint8_t)ZVP_ASPECT_DESQ_OFF &&
+                dm_raw < (uint8_t)ZVP_ASPECT_DESQ_COUNT &&
+                !g_rt.aspect.hw.camera_in_menu &&
+                !g_rt.aspect.hw.camera_in_playback &&
+                copy_len >= 28u) {
+                int16_t new_y = dst_y;
+                int16_t new_h = dst_h;
+                zvp_aspect_compute_desqueeze_rect(dst_x, dst_y, dst_w, dst_h,
+                                                  (zvp_aspect_desqueeze_t)dm_raw,
+                                                  &new_y, &new_h);
+                if (new_h != dst_h) {
+                    uint8_t mod_prm[sizeof(s_vdf41_last_prm)];
+                    memcpy(mod_prm, prm, copy_len);
+                    *(int16_t *)(mod_prm + 22u) = new_y;
+                    *(int16_t *)(mod_prm + 26u) = new_h;
+                    int rc = fn ? fn(self, mod_prm) : -1;
+                    zvp_logf("[aspect] exp_desq setYUV(%s): (%d,%d,%d,%d) -> (%d,%d,%d,%d) rc=%d",
+                             zvp_aspect_desqueeze_name((zvp_aspect_desqueeze_t)dm_raw),
+                             (int)dst_x, (int)dst_y, (int)dst_w, (int)dst_h,
+                             (int)dst_x, (int)new_y, (int)dst_w, (int)new_h, rc);
+                    if (rc == 0) {
+                        observe_vdf_yuv_rect(self, prm, "setYUV");
+                        return 0;
+                    }
+                    /* If Sony middleware rejects modified rect, fall through to stock call */
+                }
+            }
+        }
+    }
+#endif
+
     int rc = fn ? fn(self, prm) : -1;
+#if ZVP_FEAT_ASPECT
+    if (rc == 0 && !t_vdf41_internal_call) {
+        observe_vdf_yuv_rect(self, prm, "setYUV");
+    }
+#else
     if (rc == 0) {
         observe_vdf_yuv_rect(self, prm, "setYUV");
     }
+#endif
     return rc;
 }
 

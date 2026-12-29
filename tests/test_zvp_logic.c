@@ -28,6 +28,9 @@
 #if ZVP_FEAT_FILM_BRACKET
 #include "zvp_film_bracket.h"
 #endif
+#if ZVP_FEAT_TIMELAPSE
+#include "zvp_timelapse.h"
+#endif
 #if ZVP_FEAT_DOUBLE_EXP
 #include "zvp_double_exp.h"
 #include <unistd.h>
@@ -1244,11 +1247,56 @@ static void test_aspect_ratio_layout_and_state(void)
     zvp_aspect_cycle_par_mode(&ctx, 3);
     assert(ctx.par_mode == ZVP_ASPECT_PAR_4_3);
 
-    /* 5. 安全复位后回到默认关闭，同时保留硬件面板探测快照 */
+    /* 5. 验证实验性变形宽银幕反挤压状态、倍率、偶数对齐矩形与构图框联动 */
+    assert(ctx.desqueeze == ZVP_ASPECT_DESQ_OFF);
+    {
+        uint16_t dnum = 0u, dden = 0u;
+        assert(!zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_OFF, &dnum, &dden) && dnum == 1u && dden == 1u);
+        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_1_33, &dnum, &dden) && dnum == 4u && dden == 3u);
+        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_1_50, &dnum, &dden) && dnum == 3u && dden == 2u);
+        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_1_80, &dnum, &dden) && dnum == 9u && dden == 5u);
+        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_2_00, &dnum, &dden) && dnum == 2u && dden == 1u);
+
+        int16_t qy = -1, qh = -1;
+        zvp_aspect_compute_desqueeze_rect(0, 0, 640, 428, ZVP_ASPECT_DESQ_OFF, &qy, &qh);
+        assert(qy == 0 && qh == 428);
+        zvp_aspect_compute_desqueeze_rect(0, 0, 640, 428, ZVP_ASPECT_DESQ_2_00, &qy, &qh);
+        assert(qh == 214 && qy == 106 && (qh % 2) == 0 && (qy % 2) == 0);
+        zvp_aspect_compute_desqueeze_rect(0, 34, 640, 360, ZVP_ASPECT_DESQ_1_50, &qy, &qh);
+        assert(qh == 240 && qy == 94);
+
+        zvp_aspect_cycle_desqueeze(&ctx, 1);
+        assert(ctx.desqueeze == ZVP_ASPECT_DESQ_1_33);
+        zvp_aspect_cycle_desqueeze(&ctx, 1);
+        assert(ctx.desqueeze == ZVP_ASPECT_DESQ_1_50);
+        zvp_aspect_select_preset(&ctx, 2u); /* 2.39:1 Anamorphic */
+        ctx.par_mode = ZVP_ASPECT_PAR_4_3; /* 0,34,640,360 -> desq 1.50x => 0,94,640,240 */
+        zvp_aspect_recompute(&ctx, false);
+        assert(ctx.layout.view_rect.y == 94 && ctx.layout.view_rect.h == 240);
+        assert(ctx.layout.frame_rect.y == 94 && ctx.layout.frame_rect.h == 240);
+        assert(ctx.layout.frame_rect.w < 640 && ctx.layout.bar_left.w > 0 && ctx.layout.bar_right.w > 0);
+        zvp_aspect_cycle_desqueeze(&ctx, 3); /* 1.50 -> 1.80 -> 2.00 -> OFF */
+        assert(ctx.desqueeze == ZVP_ASPECT_DESQ_OFF);
+    }
+
+    /* 6. 新增经典 4:3 / 1.85:1 / 2:1 / 1.66:1 / 14:9 / 2:3 预设与扩展辅助线枚举 */
+    assert(pcnt == 18u);
+    assert(presets[12].ratio_num == 4u && presets[12].ratio_den == 3u);
+    zvp_aspect_select_preset(&ctx, 12u); /* 4:3 in 640x428 -> 570x428 */
+    ctx.par_mode = ZVP_ASPECT_PAR_1_1;
+    zvp_aspect_recompute(&ctx, false);
+    assert(ctx.layout.frame_rect.h == 428 && ctx.layout.frame_rect.w == 570);
+    zvp_aspect_select_preset(&ctx, 14u); /* 2:1 in 640x428 -> 640x320 */
+    zvp_aspect_recompute(&ctx, false);
+    assert(ctx.layout.frame_rect.w == 640 && ctx.layout.frame_rect.h == 320);
+
+    /* 7. 安全复位后回到默认关闭，同时保留硬件面板探测快照 */
+    zvp_aspect_set_desqueeze(&ctx, ZVP_ASPECT_DESQ_1_80);
     zvp_aspect_update_vdf_rect(&ctx, 50, 0, 540, 480);
     zvp_aspect_update_panel_aspect(&ctx, true, 0u, 2u);
     zvp_aspect_reset_defaults(&ctx);
     assert(!ctx.enabled);
+    assert(ctx.desqueeze == ZVP_ASPECT_DESQ_OFF);
     assert(ctx.preset_idx == 4u);
     assert(ctx.style == ZVP_ASPECT_STYLE_DIM_45);
     assert(ctx.hw.vdf_rect_valid && ctx.hw.vdf_rect.w == 540);
@@ -9373,6 +9421,128 @@ static void test_film_bracket_mutex_and_config(void)
 
 #endif /* ZVP_FEAT_FILM_BRACKET */
 
+#if ZVP_FEAT_TIMELAPSE
+typedef struct mock_tl_state {
+    uint32_t write_seq;
+    uint32_t exp_seq;
+    bool     shutter_held;
+    int      press_calls;
+    int      release_calls;
+    bool     playback;
+    bool     recording;
+    bool     other_active;
+    uint8_t  saved_buf[64];
+    size_t   saved_len;
+} mock_tl_state_t;
+
+static mock_tl_state_t g_mock_tl;
+
+static int mock_tl_trigger_shutter(bool s1_down, bool s2_down, bool is_release_edge)
+{
+    (void)s1_down;
+    if (is_release_edge) {
+        g_mock_tl.shutter_held = false;
+        g_mock_tl.release_calls++;
+    } else if (s2_down) {
+        g_mock_tl.shutter_held = true;
+        g_mock_tl.press_calls++;
+    }
+    return 0;
+}
+
+static uint32_t mock_tl_write_seq(void) { return g_mock_tl.write_seq; }
+static uint32_t mock_tl_exp_seq(void) { return g_mock_tl.exp_seq; }
+static bool mock_tl_playback(void) { return g_mock_tl.playback; }
+static bool mock_tl_recording(void) { return g_mock_tl.recording; }
+static bool mock_tl_other_active(void) { return g_mock_tl.other_active; }
+
+static int mock_tl_read_file(const char *path, void *buf, size_t max_len, size_t *out_len)
+{
+    (void)path;
+    if (g_mock_tl.saved_len == 0u || g_mock_tl.saved_len > max_len) return -1;
+    memcpy(buf, g_mock_tl.saved_buf, g_mock_tl.saved_len);
+    if (out_len) *out_len = g_mock_tl.saved_len;
+    return 0;
+}
+
+static int mock_tl_write_file(const char *path, const void *buf, size_t len)
+{
+    (void)path;
+    if (len > sizeof(g_mock_tl.saved_buf)) return -1;
+    memcpy(g_mock_tl.saved_buf, buf, len);
+    g_mock_tl.saved_len = len;
+    return 0;
+}
+
+static void test_timelapse_state_machine_and_config(void)
+{
+    memset(&g_mock_tl, 0, sizeof(g_mock_tl));
+    zvp_tl_platform_ops_t ops;
+    memset(&ops, 0, sizeof(ops));
+    ops.trigger_shutter          = mock_tl_trigger_shutter;
+    ops.get_write_still_seq      = mock_tl_write_seq;
+    ops.get_exposure_seq         = mock_tl_exp_seq;
+    ops.is_playback_open         = mock_tl_playback;
+    ops.is_movie_recording       = mock_tl_recording;
+    ops.is_other_shooting_active = mock_tl_other_active;
+    ops.read_file                = mock_tl_read_file;
+    ops.write_file               = mock_tl_write_file;
+
+    zvp_tl_ctx_t ctx;
+    zvp_tl_init(&ctx, &ops);
+    assert(ctx.cfg.interval_sec == 5u && ctx.cfg.shot_count == 100u && ctx.cfg.delay_sec == 2u);
+
+    zvp_tl_config_t cfg = { 3u, 2u, 2u };
+    zvp_tl_set_config(&ctx, &cfg);
+    zvp_tl_ctx_t reloaded;
+    zvp_tl_init(&reloaded, &ops);
+    assert(reloaded.cfg.interval_sec == 3u && reloaded.cfg.shot_count == 2u && reloaded.cfg.delay_sec == 2u);
+
+    g_mock_tl.other_active = true;
+    assert(zvp_tl_start(&ctx, 1000u) == -EBUSY);
+    g_mock_tl.other_active = false;
+
+    assert(zvp_tl_start(&ctx, 1000u) == 0);
+    assert(ctx.state == ZVP_TL_DELAY);
+    assert(zvp_tl_remaining_ms(&ctx, 1500u) == 1500u);
+
+    assert(zvp_tl_tick(&ctx, 3000u) == true);
+    assert(ctx.state == ZVP_TL_SHOOT_PRESS);
+    (void)zvp_tl_tick(&ctx, 3010u);
+    assert(ctx.state == ZVP_TL_SHOOT_WAIT_EXP && g_mock_tl.press_calls == 1 && g_mock_tl.shutter_held);
+
+    g_mock_tl.exp_seq = 1u;
+    (void)zvp_tl_tick(&ctx, 3050u);
+    assert(ctx.state == ZVP_TL_SHOOT_RELEASE);
+    (void)zvp_tl_tick(&ctx, 3140u);
+    assert(ctx.state == ZVP_TL_WAIT_WRITE && !g_mock_tl.shutter_held && g_mock_tl.release_calls == 1);
+
+    g_mock_tl.write_seq = 1u;
+    (void)zvp_tl_tick(&ctx, 3500u);
+    assert(ctx.shots_done == 1u && ctx.state == ZVP_TL_WAIT_INTERVAL);
+
+    (void)zvp_tl_tick(&ctx, 6010u);
+    assert(ctx.state == ZVP_TL_SHOOT_PRESS);
+    (void)zvp_tl_tick(&ctx, 6020u);
+    g_mock_tl.exp_seq = 2u;
+    (void)zvp_tl_tick(&ctx, 6060u);
+    (void)zvp_tl_tick(&ctx, 6150u);
+    g_mock_tl.write_seq = 2u;
+    (void)zvp_tl_tick(&ctx, 6400u);
+    assert(ctx.shots_done == 2u && ctx.state == ZVP_TL_IDLE && ctx.finished_ok);
+
+    /* Cancel while shutter held releases BT shutter cleanly */
+    cfg.shot_count = 0u;
+    cfg.delay_sec = 0u;
+    zvp_tl_set_config(&ctx, &cfg);
+    assert(zvp_tl_start(&ctx, 7000u) == 0);
+    (void)zvp_tl_tick(&ctx, 7010u);
+    assert(g_mock_tl.shutter_held);
+    assert(zvp_tl_cancel(&ctx, ZVP_TL_ERR_USER_CANCEL) == 0);
+    assert(!g_mock_tl.shutter_held && ctx.state == ZVP_TL_IDLE);
+}
+#endif /* ZVP_FEAT_TIMELAPSE */
+
 static int g_mock_before_write_cb_calls = 0;
 static uint8_t g_mock_before_write_seen_mask = 0u;
 static zvp_zoom_bk_state_t *g_mock_before_write_state_ptr = NULL;
@@ -12434,6 +12604,9 @@ int main(void)
     test_film_bracket_cancel_playback_recording();
     test_film_bracket_timeouts_and_faults();
     test_film_bracket_mutex_and_config();
+#endif
+#if ZVP_FEAT_TIMELAPSE
+    test_timelapse_state_machine_and_config();
 #endif
 #if ZVP_FEAT_DOUBLE_EXP
     test_dexp_blend_math();

@@ -83,6 +83,13 @@ void zvp_ui_fbrk_toggle_arm(zvp_runtime_t *rt, const char *src)
         return;
     }
 #endif
+#if ZVP_FEAT_TIMELAPSE
+    if (zvp_tl_is_active(&rt->tl)) {
+        zvp_logf("[fbrk] arm refused by %s: timelapse running", src ? src : "?");
+        zvp_ui_refresh(&rt->ui);
+        return;
+    }
+#endif
     int rc = zvp_fbrk_arm(&rt->fbrk, zvp_monotonic_ms());
     if (rc == 0) {
         zvp_logf("[fbrk] armed by %s", src ? src : "?");
