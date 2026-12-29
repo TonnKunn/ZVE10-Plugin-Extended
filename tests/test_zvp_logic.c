@@ -12320,11 +12320,11 @@ static void test_rec_lock_state_machine_and_zoom_lever(void)
     assert(zvp_zoom_focus_drive_speed_for_preset(2u) == 3);
     assert(zvp_zoom_focus_drive_speed_for_preset(3u) == 3);
     assert(zvp_zoom_focus_drive_speed_for_preset(4u) == 3);
-    assert(zvp_zoom_focus_step_gap_ms(0u) == 260u);
-    assert(zvp_zoom_focus_step_gap_ms(1u) == 220u);
-    assert(zvp_zoom_focus_step_gap_ms(2u) == 180u);
-    assert(zvp_zoom_focus_step_gap_ms(3u) == 110u);
-    assert(zvp_zoom_focus_step_gap_ms(4u) == 60u);
+    assert(zvp_zoom_focus_step_gap_ms(0u) == 100u);
+    assert(zvp_zoom_focus_step_gap_ms(1u) == 75u);
+    assert(zvp_zoom_focus_step_gap_ms(2u) == 50u);
+    assert(zvp_zoom_focus_step_gap_ms(3u) == 25u);
+    assert(zvp_zoom_focus_step_gap_ms(4u) == 10u);
     zvp_input_set_zoom_focus_speed(&ist, 99u);
     assert(ist.zoom_focus_speed == 1u);
     zvp_input_set_zoom_focus_speed(&ist, 4u);

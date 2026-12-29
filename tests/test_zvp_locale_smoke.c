@@ -196,9 +196,9 @@ int main(void)
                               "MF 遠距離", "ปรับโฟกัสไกล", "MF Fokus Jauh", "手動對焦·遠"));
     assert_locale_text(ZVP_TR("手动对焦·近", "MF Focus Near", "Lấy nét gần",
                               "MF 近距離", "ปรับโฟกัสใกล้", "MF Fokus Dekat", "手動對焦·近"));
-    assert_locale_text(ZVP_TR("精细", "Fine", "Mịn", "微調整", "ละเอียด", "Halus", "精細"));
-    assert_locale_text(ZVP_TR("中速", "Medium", "Vừa", "標準", "กลาง", "Sedang", "中速"));
-    assert_locale_text(ZVP_TR("快速", "Fast", "Nhanh", "高速", "เร็ว", "Cepat", "快速"));
+    assert_locale_text(ZVP_TR("最慢", "Slowest", "Chậm nhất", "最低速", "ช้าที่สุด", "Paling Lambat", "最慢"));
+    assert_locale_text(ZVP_TR("较慢", "Slower", "Chậm hơn", "より遅く", "ช้าลง", "Lebih Lambat", "較慢"));
+    assert_locale_text(ZVP_TR("标准", "Normal", "Thường", "標準", "ปกติ", "Normal", "標準"));
     assert_locale_text(ZVP_TR("更快", "Faster", "Nhanh hơn", "より速く", "เร็วขึ้น", "Lebih Cepat", "更快"));
     assert_locale_text(ZVP_TR("极速", "Fastest", "Nhanh nhất", "最高速", "เร็วที่สุด", "Tercepat", "極速"));
 

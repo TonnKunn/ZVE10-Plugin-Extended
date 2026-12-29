@@ -1322,6 +1322,7 @@ static int mod_input_init(zvp_runtime_t *rt, uint32_t c1_code)
     rt->zoom_focus_post_pending = false;
     rt->zoom_focus_hold_steps = 0u;
     rt->zoom_focus_hold_start_fd = 0;
+    rt->zoom_focus_last_hud_sync_ms = 0u;
 #endif
     return 0;
 }
@@ -1425,37 +1426,46 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
 
     rt->zoom_focus_pending_dir = 0u;
 
+    bool first_step = (rt->zoom_focus_hold_steps == 0u);
+    bool sample_now = first_step ||
+                      rt->zoom_focus_last_hud_sync_ms == 0u ||
+                      (now_ms >= rt->zoom_focus_last_hud_sync_ms &&
+                       (now_ms - rt->zoom_focus_last_hud_sync_ms) >= 180u);
+
     uint32_t fx10 = 0u;
     bool has_elec = false;
     bool fm_valid = false;
     int32_t fm = 0;
-    bool fd_valid = false;
-    int32_t fd = 0;
+    bool fd_valid = rt->zoom_focus_hud_dist_valid;
+    int32_t fd = rt->zoom_focus_hud_dist;
     bool mb_valid = false;
     int32_t mb = 0;
-    (void)zvp_bridge_read_lens_focus_state(&fx10, &has_elec, &fm_valid, &fm,
-                                           &fd_valid, &fd, &mb_valid, &mb);
-    if (!has_elec && !fm_valid) {
-        rt->zoom_focus_hud_state = 4u;
-        rt->zoom_focus_hud_until_ms = now_ms + 1800u;
-        if (out_need_overlay_sync) *out_need_overlay_sync = true;
-        if (!rt->zoom_focus_warned_hold) {
-            rt->zoom_focus_warned_hold = true;
-            zvp_logf("[zfocus] skip dir=%s: no electronic lens", (dir == 1u) ? "FAR" : "NEAR");
+    if (sample_now) {
+        rt->zoom_focus_last_hud_sync_ms = now_ms;
+        (void)zvp_bridge_read_lens_focus_state(&fx10, &has_elec, &fm_valid, &fm,
+                                               &fd_valid, &fd, &mb_valid, &mb);
+        if (!has_elec && !fm_valid) {
+            rt->zoom_focus_hud_state = 4u;
+            rt->zoom_focus_hud_until_ms = now_ms + 1800u;
+            if (out_need_overlay_sync) *out_need_overlay_sync = true;
+            if (!rt->zoom_focus_warned_hold) {
+                rt->zoom_focus_warned_hold = true;
+                zvp_logf("[zfocus] skip dir=%s: no electronic lens", (dir == 1u) ? "FAR" : "NEAR");
+            }
+            return false;
         }
-        return false;
-    }
-    /* 仅在原厂明确回报非 MF（例如 AF mode=2）时拒绝驱动；valid=0（如切录像态/瞬态）仍放行尝试 */
-    if (fm_valid && fm != 1) {
-        rt->zoom_focus_hud_state = 3u;
-        rt->zoom_focus_hud_until_ms = now_ms + 1800u;
-        if (out_need_overlay_sync) *out_need_overlay_sync = true;
-        if (!rt->zoom_focus_warned_hold) {
-            rt->zoom_focus_warned_hold = true;
-            zvp_logf("[zfocus] skip dir=%s: requires MF mode (mode=%d valid=1)",
-                     (dir == 1u) ? "FAR" : "NEAR", (int)fm);
+        /* 仅在原厂明确回报非 MF（例如 AF mode=2）时拒绝驱动；valid=0（如切录像态/瞬态）仍放行尝试 */
+        if (fm_valid && fm != 1) {
+            rt->zoom_focus_hud_state = 3u;
+            rt->zoom_focus_hud_until_ms = now_ms + 1800u;
+            if (out_need_overlay_sync) *out_need_overlay_sync = true;
+            if (!rt->zoom_focus_warned_hold) {
+                rt->zoom_focus_warned_hold = true;
+                zvp_logf("[zfocus] skip dir=%s: requires MF mode (mode=%d valid=1)",
+                         (dir == 1u) ? "FAR" : "NEAR", (int)fm);
+            }
+            return false;
         }
-        return false;
     }
 
     int spd = zvp_zoom_focus_drive_speed_for_preset(rt->input.zoom_focus_speed);
@@ -1463,8 +1473,10 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
     int rc = zvp_bridge_focus_drive_step(dir == 1u, spd, &native_rc);
     rt->zoom_focus_last_drive_ms = now_ms;
     rt->zoom_focus_hud_until_ms = now_ms + 1800u;
-    rt->zoom_focus_hud_dist = fd;
-    rt->zoom_focus_hud_dist_valid = fd_valid;
+    if (sample_now) {
+        rt->zoom_focus_hud_dist = fd;
+        rt->zoom_focus_hud_dist_valid = fd_valid;
+    }
     if (rc == 0 && native_rc == 0) {
         if (rt->zoom_focus_hold_steps == 0u) {
             rt->zoom_focus_hold_start_fd = fd;
@@ -1478,7 +1490,9 @@ static bool mod_input_tick(zvp_runtime_t *rt, uint64_t now_ms,
         rt->zoom_focus_hud_err = (native_rc != 0) ? native_rc : rc;
         rt->zoom_focus_post_pending = false;
     }
-    if (out_need_overlay_sync) *out_need_overlay_sync = true;
+    if ((sample_now || rc != 0 || native_rc != 0) && out_need_overlay_sync) {
+        *out_need_overlay_sync = true;
+    }
     if (!rt->zoom_focus_warned_hold || rc != 0 || native_rc != 0) {
         rt->zoom_focus_warned_hold = true;
         zvp_logf("[zfocus] FocusDrive dir=%s spd=%d gap=%u fm=%d(v=%d) pre_fd=%d(v=%d) mf=%d native_rc=%d rc=%d",

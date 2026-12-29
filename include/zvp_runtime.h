@@ -638,6 +638,7 @@ typedef struct zvp_runtime {
     bool     zoom_focus_post_pending;
     uint32_t zoom_focus_hold_steps;
     int32_t  zoom_focus_hold_start_fd;
+    uint64_t zoom_focus_last_hud_sync_ms;
 #endif
     zvp_zoom_bk_state_t zoom_bk;
     zvp_native_bridge_t bridge;

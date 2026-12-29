@@ -466,7 +466,7 @@ typedef struct zvp_input_state {
     volatile uint32_t awb_lock_toggle_seq;
 
     /* 变焦拨杆手动对焦（纯插件电子对焦步进：W/T 可独立绑定向远/向近与步进档位） */
-    uint8_t           zoom_focus_speed; /* 0=精细, 1=中速(默认), 2=快速, 3=更快, 4=极速 */
+    uint8_t           zoom_focus_speed; /* 0=最慢, 1=较慢(默认), 2=标准, 3=更快, 4=极速 */
     volatile uint32_t zoom_focus_far_req_seq;
     volatile uint32_t zoom_focus_near_req_seq;
     volatile uint8_t  zoom_focus_far_held;
