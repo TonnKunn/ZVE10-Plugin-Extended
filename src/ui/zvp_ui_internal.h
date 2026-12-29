@@ -244,7 +244,6 @@ void      zvp_ui_aspect_format_summary(const zvp_runtime_t *rt, char *buf, size_
                                        bool *out_active);
 void      zvp_ui_aspect_sync_overlay(zvp_ui_t *ui, const zvp_runtime_t *rt);
 void      zvp_ui_aspect_workbench_reset_state(void);
-void      zvp_aspect_try_apply_desqueeze(uint8_t mode);
 #endif
 
 #if ZVP_FEAT_FOCUS_BRACKET

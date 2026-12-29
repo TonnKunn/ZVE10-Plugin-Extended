@@ -46,16 +46,6 @@ typedef enum {
     ZVP_ASPECT_PAR_COUNT
 } zvp_aspect_par_mode_t;
 
-/* 实验性变形宽银幕实时取景反挤压倍率（垂直压缩 VdfCh 通道 41 输出矩形） */
-typedef enum {
-    ZVP_ASPECT_DESQ_OFF  = 0, /* 关闭（原厂透传 1:1） */
-    ZVP_ASPECT_DESQ_1_33 = 1, /* 1.33x (4:3) */
-    ZVP_ASPECT_DESQ_1_50 = 2, /* 1.50x (3:2) */
-    ZVP_ASPECT_DESQ_1_80 = 3, /* 1.80x (9:5) */
-    ZVP_ASPECT_DESQ_2_00 = 4, /* 2.00x (2:1) */
-    ZVP_ASPECT_DESQ_COUNT
-} zvp_aspect_desqueeze_t;
-
 typedef struct zvp_aspect_preset {
     const char *label; /* UI 短名称，如 "21:9", "2.35:1" */
     const char *desc;  /* 说明文字 */
@@ -95,14 +85,13 @@ typedef struct zvp_aspect_hw_state {
 
 /* 纵横比功能独立私有状态（与原厂 3:2 设置彻底解耦） */
 typedef struct zvp_aspect_ctx {
-    bool                   enabled;
-    uint8_t                preset_idx;
-    zvp_aspect_style_t     style;
-    zvp_aspect_guide_t     guide;
-    zvp_aspect_par_mode_t  par_mode;
-    zvp_aspect_desqueeze_t desqueeze;
-    zvp_aspect_hw_state_t  hw;
-    zvp_aspect_layout_t    layout;
+    bool                  enabled;
+    uint8_t               preset_idx;
+    zvp_aspect_style_t    style;
+    zvp_aspect_guide_t    guide;
+    zvp_aspect_par_mode_t par_mode;
+    zvp_aspect_hw_state_t hw;
+    zvp_aspect_layout_t   layout;
 } zvp_aspect_ctx_t;
 
 void zvp_aspect_init(zvp_aspect_ctx_t *ctx);
@@ -116,24 +105,11 @@ void zvp_aspect_select_preset(zvp_aspect_ctx_t *ctx, uint8_t idx);
 void zvp_aspect_cycle_style(zvp_aspect_ctx_t *ctx, int step);
 void zvp_aspect_cycle_guide(zvp_aspect_ctx_t *ctx, int step);
 void zvp_aspect_cycle_par_mode(zvp_aspect_ctx_t *ctx, int step);
-void zvp_aspect_set_desqueeze(zvp_aspect_ctx_t *ctx, zvp_aspect_desqueeze_t mode);
-void zvp_aspect_cycle_desqueeze(zvp_aspect_ctx_t *ctx, int step);
 
 const char *zvp_aspect_style_name(zvp_aspect_style_t style);
 uint8_t     zvp_aspect_style_opa(zvp_aspect_style_t style);
 const char *zvp_aspect_guide_name(zvp_aspect_guide_t guide);
 const char *zvp_aspect_par_mode_name(zvp_aspect_par_mode_t mode);
-const char *zvp_aspect_desqueeze_name(zvp_aspect_desqueeze_t mode);
-bool        zvp_aspect_desqueeze_factor(zvp_aspect_desqueeze_t mode, uint16_t *out_num, uint16_t *out_den);
-
-/* 按指定反挤压倍率计算垂直压缩并居中的偶数对齐矩形 (不改宽度) */
-void zvp_aspect_compute_desqueeze_rect(int16_t dst_x,
-                                       int16_t dst_y,
-                                       int16_t dst_w,
-                                       int16_t dst_h,
-                                       zvp_aspect_desqueeze_t mode,
-                                       int16_t *out_y,
-                                       int16_t *out_h);
 
 /* 判断当前是否在拍摄叠加显示上下文（隐藏于原厂 MENU 与相册回放，但菜单打开预览时除外） */
 bool zvp_aspect_should_display(const zvp_aspect_ctx_t *ctx, bool plugin_menu_visible);

@@ -11,8 +11,6 @@ typedef struct zvp_aspect_wb_ctx {
     lv_obj_t *preset_lbls[ZVP_ASPECT_PRESET_COUNT];
     lv_obj_t *btn_enable;
     lv_obj_t *lbl_enable;
-    lv_obj_t *btn_desq;
-    lv_obj_t *lbl_desq;
     lv_obj_t *btn_style;
     lv_obj_t *lbl_style;
     lv_obj_t *btn_guide;
@@ -91,19 +89,6 @@ static void trigger_aspect_par_cycle(zvp_runtime_t *rt, int step, const char *sr
     zvp_runtime_save_prefs();
     zvp_logf("[aspect] par(%s) -> %s", src ? src : "?",
              zvp_aspect_par_mode_name(rt->aspect.par_mode));
-    zvp_ui_refresh(&rt->ui);
-}
-
-static void trigger_aspect_desq_cycle(zvp_runtime_t *rt, int step, const char *src)
-{
-    if (!rt) return;
-    zvp_aspect_cycle_desqueeze(&rt->aspect, step);
-    __atomic_store_n(&rt->aspect_desqueeze_mode, (uint8_t)rt->aspect.desqueeze, __ATOMIC_RELEASE);
-    zvp_aspect_recompute(&rt->aspect, zvp_input_is_ui_rotated_180(&rt->input));
-    zvp_runtime_save_prefs();
-    zvp_aspect_try_apply_desqueeze((uint8_t)rt->aspect.desqueeze);
-    zvp_logf("[aspect] desq(%s) -> %s", src ? src : "?",
-             zvp_aspect_desqueeze_name(rt->aspect.desqueeze));
     zvp_ui_refresh(&rt->ui);
 }
 
@@ -362,15 +347,6 @@ static void on_wb_par_clicked(lv_event_t *e)
     trigger_aspect_par_cycle(rt, 1, "wb_par");
 }
 
-static void on_wb_desq_clicked(lv_event_t *e)
-{
-    (void)e;
-    zvp_runtime_t *rt = zvp_runtime_get();
-    if (!rt) return;
-    zvp_ui_set_focus_obj(&rt->ui, s_asp.btn_desq);
-    trigger_aspect_desq_cycle(rt, 1, "wb_desq");
-}
-
 static lv_obj_t *make_b1_dock_btn(lv_obj_t *parent, int32_t x, int32_t y,
                                   int32_t w, int32_t h, const char *txt,
                                   lv_event_cb_t cb, void *ud, lv_obj_t **out_lbl)
@@ -458,22 +434,19 @@ void zvp_ui_aspect_workbench_build(zvp_ui_t *ui, lv_obj_t *scr,
         s_asp.preset_lbls[i] = pl;
     }
 
-    s_asp.btn_enable = make_b1_dock_btn(s_asp.dock_win, 14, 131, 96, 42,
+    s_asp.btn_enable = make_b1_dock_btn(s_asp.dock_win, 16, 131, 106, 42,
                                         ZVP_TR("遮罩: 关", "Mask: OFF", "Tắt", "マスク: 切", "มาส์ก: ปิด", "Mask: OFF", "遮罩: 關"),
                                         on_wb_enable_clicked, NULL, &s_asp.lbl_enable);
-    s_asp.btn_desq   = make_b1_dock_btn(s_asp.dock_win, 114, 131, 114, 42,
-                                        ZVP_TR("反挤: 关", "Desq: OFF", "Nén: Tắt", "圧縮: 切", "คลาย: ปิด", "Desq: OFF", "反擠: 關"),
-                                        on_wb_desq_clicked, NULL, &s_asp.lbl_desq);
-    s_asp.btn_style  = make_b1_dock_btn(s_asp.dock_win, 232, 131, 98, 42,
+    s_asp.btn_style  = make_b1_dock_btn(s_asp.dock_win, 127, 131, 124, 42,
                                         ZVP_TR("浓度", "Style", "Độ mờ", "透過度", "ความทึบ", "Gaya", "濃度"),
                                         on_wb_style_clicked, NULL, &s_asp.lbl_style);
-    s_asp.btn_guide  = make_b1_dock_btn(s_asp.dock_win, 334, 131, 104, 42,
+    s_asp.btn_guide  = make_b1_dock_btn(s_asp.dock_win, 256, 131, 122, 42,
                                         ZVP_TR("辅助线", "Guide", "Lưới", "ガイド", "เส้นนำ", "Garis", "輔助線"),
                                         on_wb_guide_clicked, NULL, &s_asp.lbl_guide);
-    s_asp.btn_par    = make_b1_dock_btn(s_asp.dock_win, 442, 131, 106, 42,
+    s_asp.btn_par    = make_b1_dock_btn(s_asp.dock_win, 383, 131, 136, 42,
                                         ZVP_TR("基准", "Base", "Cỡ", "基準", "ฐาน", "Dasar", "基準"),
                                         on_wb_par_clicked, NULL, &s_asp.lbl_par);
-    s_asp.btn_done   = make_b1_dock_btn(s_asp.dock_win, 552, 131, 74, 42,
+    s_asp.btn_done   = make_b1_dock_btn(s_asp.dock_win, 524, 131, 100, 42,
                                         ZVP_TR("完成", "Done", "Xong", "完了", "เสร็จ", "Selesai", "完成"),
                                         on_wb_exit_clicked, NULL, NULL);
 
@@ -525,14 +498,6 @@ void zvp_ui_aspect_workbench_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                                        : ZVP_TR("遮罩: 关", "Mask: OFF", "Tắt", "マスク: 切", "มาส์ก: ปิด", "Mask: OFF", "遮罩: 關"));
         lv_obj_set_style_text_color(s_asp.lbl_enable,
                                     rt->aspect.enabled ? ZVP_COLOR_FOCUS_AMBER : ZVP_COLOR_WHITE, 0);
-    }
-    if (s_asp.lbl_desq) {
-        zvp_ui_set_label_if_changed(s_asp.lbl_desq, zvp_aspect_desqueeze_name(rt->aspect.desqueeze));
-        lv_obj_set_style_text_color(s_asp.lbl_desq,
-                                    (rt->aspect.desqueeze != ZVP_ASPECT_DESQ_OFF)
-                                        ? ZVP_COLOR_FOCUS_AMBER
-                                        : ZVP_COLOR_WHITE,
-                                    0);
     }
     zvp_ui_set_label_if_changed(s_asp.lbl_style, zvp_aspect_style_name(rt->aspect.style));
     zvp_ui_set_label_if_changed(s_asp.lbl_guide, zvp_aspect_guide_name(rt->aspect.guide));
@@ -602,11 +567,11 @@ bool zvp_ui_aspect_workbench_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t ac
                     zvp_ui_set_focus_obj(ui, s_asp.preset_btns[i + 6u]);
                 } else {
                     size_t col = i % 6u;
-                    lv_obj_t *row2[6] = {
-                        s_asp.btn_enable, s_asp.btn_desq, s_asp.btn_style,
-                        s_asp.btn_guide, s_asp.btn_par, s_asp.btn_done
+                    lv_obj_t *row2[5] = {
+                        s_asp.btn_enable, s_asp.btn_style, s_asp.btn_guide, s_asp.btn_par, s_asp.btn_done
                     };
-                    zvp_ui_set_focus_obj(ui, row2[col]);
+                    size_t dst = (col == 0u) ? 0u : (col == 1u) ? 1u : (col <= 3u) ? 2u : (col == 4u) ? 3u : 4u;
+                    zvp_ui_set_focus_obj(ui, row2[dst]);
                 }
                 return true;
             }
@@ -614,12 +579,11 @@ bool zvp_ui_aspect_workbench_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t ac
         }
     }
 
-    lv_obj_t *row2[6] = {
-        s_asp.btn_enable, s_asp.btn_desq, s_asp.btn_style,
-        s_asp.btn_guide, s_asp.btn_par, s_asp.btn_done
+    lv_obj_t *row2[5] = {
+        s_asp.btn_enable, s_asp.btn_style, s_asp.btn_guide, s_asp.btn_par, s_asp.btn_done
     };
-    static const uint8_t k_row2_up_idx[6] = { 12u, 13u, 14u, 15u, 16u, 17u };
-    for (int j = 0; j < 6; ++j) {
+    static const uint8_t k_row2_up_idx[5] = { 12u, 13u, 14u, 16u, 17u };
+    for (int j = 0; j < 5; ++j) {
         if (cur == row2[j]) {
             if (act_mask & (ZVP_ACT_NAV_LEFT | ZVP_ACT_DIAL_PREV)) {
                 if (j > 0) zvp_ui_set_focus_obj(ui, row2[j - 1]);
@@ -627,7 +591,7 @@ bool zvp_ui_aspect_workbench_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t ac
                 return true;
             }
             if (act_mask & (ZVP_ACT_NAV_RIGHT | ZVP_ACT_DIAL_NEXT)) {
-                if (j < 5) zvp_ui_set_focus_obj(ui, row2[j + 1]);
+                if (j < 4) zvp_ui_set_focus_obj(ui, row2[j + 1]);
                 return true;
             }
             if (act_mask & ZVP_ACT_NAV_UP) {
@@ -636,10 +600,9 @@ bool zvp_ui_aspect_workbench_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t ac
             }
             if (act_mask & ZVP_ACT_NAV_ENTER) {
                 if (j == 0) trigger_aspect_toggle(rt, "wb_key");
-                else if (j == 1) trigger_aspect_desq_cycle(rt, 1, "wb_key");
-                else if (j == 2) trigger_aspect_style_cycle(rt, 1, "wb_key");
-                else if (j == 3) trigger_aspect_guide_cycle(rt, 1, "wb_key");
-                else if (j == 4) trigger_aspect_par_cycle(rt, 1, "wb_key");
+                else if (j == 1) trigger_aspect_style_cycle(rt, 1, "wb_key");
+                else if (j == 2) trigger_aspect_guide_cycle(rt, 1, "wb_key");
+                else if (j == 3) trigger_aspect_par_cycle(rt, 1, "wb_key");
                 else if (s_asp.on_exit) s_asp.on_exit(ui);
                 return true;
             }
@@ -652,22 +615,12 @@ bool zvp_ui_aspect_workbench_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t ac
 void zvp_ui_aspect_format_summary(const zvp_runtime_t *rt, char *buf, size_t cap, bool *out_active)
 {
     if (!rt || !buf || cap == 0u) return;
-    if (out_active) {
-        *out_active = rt->aspect.enabled || (rt->aspect.desqueeze != ZVP_ASPECT_DESQ_OFF);
-    }
+    if (out_active) *out_active = rt->aspect.enabled;
     const zvp_aspect_preset_t *cur_p = zvp_aspect_get_current_preset(&rt->aspect);
-    if (rt->aspect.desqueeze != ZVP_ASPECT_DESQ_OFF) {
-        snprintf(buf, cap, "%s · %s\n%s",
-                 cur_p ? cur_p->label : "--",
-                 zvp_aspect_desqueeze_name(rt->aspect.desqueeze),
-                 rt->aspect.enabled ? zvp_aspect_style_name(rt->aspect.style)
-                                    : zvp_aspect_guide_name(rt->aspect.guide));
-    } else {
-        snprintf(buf, cap, "%s · %s\n%s",
-                 cur_p ? cur_p->label : "--",
-                 zvp_aspect_style_name(rt->aspect.style),
-                 zvp_aspect_guide_name(rt->aspect.guide));
-    }
+    snprintf(buf, cap, "%s · %s\n%s",
+             cur_p ? cur_p->label : "--",
+             zvp_aspect_style_name(rt->aspect.style),
+             zvp_aspect_guide_name(rt->aspect.guide));
 }
 
 void zvp_ui_aspect_workbench_reset_state(void)

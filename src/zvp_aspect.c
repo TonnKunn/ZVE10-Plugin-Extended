@@ -62,7 +62,6 @@ void zvp_aspect_reset_defaults(zvp_aspect_ctx_t *ctx)
     ctx->style = ZVP_ASPECT_STYLE_DIM_45;
     ctx->guide = ZVP_ASPECT_GUIDE_BORDER;
     ctx->par_mode = ZVP_ASPECT_PAR_AUTO;
-    ctx->desqueeze = ZVP_ASPECT_DESQ_OFF;
     zvp_aspect_recompute(ctx, false);
 }
 
@@ -128,25 +127,6 @@ void zvp_aspect_cycle_par_mode(zvp_aspect_ctx_t *ctx, int step)
     ctx->par_mode = (zvp_aspect_par_mode_t)next;
 }
 
-void zvp_aspect_set_desqueeze(zvp_aspect_ctx_t *ctx, zvp_aspect_desqueeze_t mode)
-{
-    if (!ctx || (unsigned)mode >= (unsigned)ZVP_ASPECT_DESQ_COUNT) {
-        return;
-    }
-    ctx->desqueeze = mode;
-}
-
-void zvp_aspect_cycle_desqueeze(zvp_aspect_ctx_t *ctx, int step)
-{
-    if (!ctx) {
-        return;
-    }
-    int cur = (int)ctx->desqueeze;
-    int cnt = (int)ZVP_ASPECT_DESQ_COUNT;
-    int next = ((cur + step) % cnt + cnt) % cnt;
-    ctx->desqueeze = (zvp_aspect_desqueeze_t)next;
-}
-
 const char *zvp_aspect_style_name(zvp_aspect_style_t style)
 {
     switch (style) {
@@ -191,72 +171,6 @@ const char *zvp_aspect_par_mode_name(zvp_aspect_par_mode_t mode)
     case ZVP_ASPECT_PAR_4_3:  return ZVP_TR("16:9 画面", "16:9 View", "Khung 16:9", "16:9 画面", "กรอบ 16:9", "Layar 16:9", "16:9 畫面");
     default:                  return ZVP_TR("自动跟画面", "Auto Frame", "Tự động", "画面自動", "อัตโนมัติ", "Otomatis", "自動跟畫面");
     }
-}
-
-const char *zvp_aspect_desqueeze_name(zvp_aspect_desqueeze_t mode)
-{
-    switch (mode) {
-    case ZVP_ASPECT_DESQ_1_33: return ZVP_TR("反挤:1.33x", "Desq:1.33x", "Nén:1.33x", "1.33x", "คลาย:1.33x", "Desq:1.33x", "反擠:1.33x");
-    case ZVP_ASPECT_DESQ_1_50: return ZVP_TR("反挤:1.50x", "Desq:1.50x", "Nén:1.50x", "1.50x", "คลาย:1.50x", "Desq:1.50x", "反擠:1.50x");
-    case ZVP_ASPECT_DESQ_1_80: return ZVP_TR("反挤:1.80x", "Desq:1.80x", "Nén:1.80x", "1.80x", "คลาย:1.80x", "Desq:1.80x", "反擠:1.80x");
-    case ZVP_ASPECT_DESQ_2_00: return ZVP_TR("反挤:2.00x", "Desq:2.00x", "Nén:2.00x", "2.00x", "คลาย:2.00x", "Desq:2.00x", "反擠:2.00x");
-    case ZVP_ASPECT_DESQ_OFF:
-    default:                   return ZVP_TR("反挤: 关", "Desq: OFF", "Nén: Tắt", "圧縮: 切", "คลาย: ปิด", "Desq: OFF", "反擠: 關");
-    }
-}
-
-bool zvp_aspect_desqueeze_factor(zvp_aspect_desqueeze_t mode, uint16_t *out_num, uint16_t *out_den)
-{
-    uint16_t num = 1u;
-    uint16_t den = 1u;
-    bool active = true;
-    switch (mode) {
-    case ZVP_ASPECT_DESQ_1_33: num = 4u; den = 3u; break;
-    case ZVP_ASPECT_DESQ_1_50: num = 3u; den = 2u; break;
-    case ZVP_ASPECT_DESQ_1_80: num = 9u; den = 5u; break;
-    case ZVP_ASPECT_DESQ_2_00: num = 2u; den = 1u; break;
-    case ZVP_ASPECT_DESQ_OFF:
-    default:
-        active = false;
-        break;
-    }
-    if (out_num) *out_num = num;
-    if (out_den) *out_den = den;
-    return active;
-}
-
-void zvp_aspect_compute_desqueeze_rect(int16_t dst_x,
-                                       int16_t dst_y,
-                                       int16_t dst_w,
-                                       int16_t dst_h,
-                                       zvp_aspect_desqueeze_t mode,
-                                       int16_t *out_y,
-                                       int16_t *out_h)
-{
-    (void)dst_x;
-    (void)dst_w;
-    uint16_t num = 1u;
-    uint16_t den = 1u;
-    if (!zvp_aspect_desqueeze_factor(mode, &num, &den) || dst_h <= 0) {
-        if (out_y) *out_y = dst_y;
-        if (out_h) *out_h = dst_h;
-        return;
-    }
-    int32_t target_h = (int32_t)(((uint32_t)(uint16_t)dst_h * (uint32_t)den + (uint32_t)num / 2u) / (uint32_t)num);
-    target_h &= ~1;
-    if (target_h < 64 && dst_h >= 64) {
-        target_h = 64;
-    }
-    if (target_h > dst_h) {
-        target_h = (int32_t)dst_h & ~1;
-    }
-    int32_t target_y = (int32_t)dst_y + ((int32_t)dst_h - target_h) / 2;
-    target_y &= ~1;
-    if (target_y < dst_y) {
-        target_y = dst_y;
-    }
-    if (out_y) *out_y = (int16_t)target_y;
-    if (out_h) *out_h = (int16_t)target_h;
 }
 
 bool zvp_aspect_should_display(const zvp_aspect_ctx_t *ctx, bool plugin_menu_visible)
@@ -341,17 +255,6 @@ static void resolve_view_and_par(const zvp_aspect_ctx_t *ctx,
                      ZVP_LIVEVIEW_DEFAULT_W, ZVP_LIVEVIEW_DEFAULT_H);
         }
         break;
-    }
-
-    /* 开启实验性变形反挤压时，将遮罩参考矩形同步收敛到反挤压后的实际可视高度 */
-    if (ctx->desqueeze != ZVP_ASPECT_DESQ_OFF) {
-        int16_t dq_y = out_view->y;
-        int16_t dq_h = out_view->h;
-        zvp_aspect_compute_desqueeze_rect(out_view->x, out_view->y,
-                                          out_view->w, out_view->h,
-                                          ctx->desqueeze, &dq_y, &dq_h);
-        out_view->y = dq_y;
-        out_view->h = dq_h;
     }
 }
 

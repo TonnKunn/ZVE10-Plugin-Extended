@@ -471,7 +471,6 @@ typedef struct zvp_runtime {
     volatile bool touch_dirty;
     volatile bool flip_dirty;
     volatile bool aspect_hw_dirty;
-    volatile uint8_t aspect_desqueeze_mode;
     volatile int16_t pending_vdf_x;
     volatile int16_t pending_vdf_y;
     volatile int16_t pending_vdf_w;

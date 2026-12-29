@@ -1040,7 +1040,6 @@ static int mod_aspect_init(zvp_runtime_t *rt, uint32_t c1_code)
 static int mod_aspect_reset_factory(zvp_runtime_t *rt)
 {
     zvp_aspect_reset_defaults(&rt->aspect);
-    __atomic_store_n(&rt->aspect_desqueeze_mode, (uint8_t)rt->aspect.desqueeze, __ATOMIC_RELEASE);
     rt->aspect_hw_dirty = true;
     return 0;
 }

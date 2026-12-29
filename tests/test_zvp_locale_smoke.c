@@ -75,11 +75,6 @@ int main(void)
     assert_locale_text(zvp_aspect_guide_name(ZVP_ASPECT_GUIDE_SAFE_90));
     assert_locale_text(zvp_aspect_guide_name(ZVP_ASPECT_GUIDE_DUAL_9_16));
     assert_locale_text(zvp_aspect_par_mode_name(ZVP_ASPECT_PAR_AUTO));
-    assert_locale_text(zvp_aspect_desqueeze_name(ZVP_ASPECT_DESQ_OFF));
-    assert_locale_text(zvp_aspect_desqueeze_name(ZVP_ASPECT_DESQ_1_33));
-    assert_locale_text(zvp_aspect_desqueeze_name(ZVP_ASPECT_DESQ_1_50));
-    assert_locale_text(zvp_aspect_desqueeze_name(ZVP_ASPECT_DESQ_1_80));
-    assert_locale_text(zvp_aspect_desqueeze_name(ZVP_ASPECT_DESQ_2_00));
     size_t acnt = 0u;
     const zvp_aspect_preset_t *ap = zvp_aspect_get_presets(&acnt);
     assert(acnt == ZVP_ASPECT_PRESET_COUNT);

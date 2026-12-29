@@ -1247,39 +1247,7 @@ static void test_aspect_ratio_layout_and_state(void)
     zvp_aspect_cycle_par_mode(&ctx, 3);
     assert(ctx.par_mode == ZVP_ASPECT_PAR_4_3);
 
-    /* 5. 验证实验性变形宽银幕反挤压状态、倍率、偶数对齐矩形与构图框联动 */
-    assert(ctx.desqueeze == ZVP_ASPECT_DESQ_OFF);
-    {
-        uint16_t dnum = 0u, dden = 0u;
-        assert(!zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_OFF, &dnum, &dden) && dnum == 1u && dden == 1u);
-        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_1_33, &dnum, &dden) && dnum == 4u && dden == 3u);
-        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_1_50, &dnum, &dden) && dnum == 3u && dden == 2u);
-        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_1_80, &dnum, &dden) && dnum == 9u && dden == 5u);
-        assert(zvp_aspect_desqueeze_factor(ZVP_ASPECT_DESQ_2_00, &dnum, &dden) && dnum == 2u && dden == 1u);
-
-        int16_t qy = -1, qh = -1;
-        zvp_aspect_compute_desqueeze_rect(0, 0, 640, 428, ZVP_ASPECT_DESQ_OFF, &qy, &qh);
-        assert(qy == 0 && qh == 428);
-        zvp_aspect_compute_desqueeze_rect(0, 0, 640, 428, ZVP_ASPECT_DESQ_2_00, &qy, &qh);
-        assert(qh == 214 && qy == 106 && (qh % 2) == 0 && (qy % 2) == 0);
-        zvp_aspect_compute_desqueeze_rect(0, 34, 640, 360, ZVP_ASPECT_DESQ_1_50, &qy, &qh);
-        assert(qh == 240 && qy == 94);
-
-        zvp_aspect_cycle_desqueeze(&ctx, 1);
-        assert(ctx.desqueeze == ZVP_ASPECT_DESQ_1_33);
-        zvp_aspect_cycle_desqueeze(&ctx, 1);
-        assert(ctx.desqueeze == ZVP_ASPECT_DESQ_1_50);
-        zvp_aspect_select_preset(&ctx, 2u); /* 2.39:1 Anamorphic */
-        ctx.par_mode = ZVP_ASPECT_PAR_4_3; /* 0,34,640,360 -> desq 1.50x => 0,94,640,240 */
-        zvp_aspect_recompute(&ctx, false);
-        assert(ctx.layout.view_rect.y == 94 && ctx.layout.view_rect.h == 240);
-        assert(ctx.layout.frame_rect.y == 94 && ctx.layout.frame_rect.h == 240);
-        assert(ctx.layout.frame_rect.w < 640 && ctx.layout.bar_left.w > 0 && ctx.layout.bar_right.w > 0);
-        zvp_aspect_cycle_desqueeze(&ctx, 3); /* 1.50 -> 1.80 -> 2.00 -> OFF */
-        assert(ctx.desqueeze == ZVP_ASPECT_DESQ_OFF);
-    }
-
-    /* 6. 新增经典 4:3 / 1.85:1 / 2:1 / 1.66:1 / 14:9 / 2:3 预设与扩展辅助线枚举 */
+    /* 5. 新增经典 4:3 / 1.85:1 / 2:1 / 1.66:1 / 14:9 / 2:3 预设与扩展辅助线枚举 */
     assert(pcnt == 18u);
     assert(presets[12].ratio_num == 4u && presets[12].ratio_den == 3u);
     zvp_aspect_select_preset(&ctx, 12u); /* 4:3 in 640x428 -> 570x428 */
@@ -1290,13 +1258,11 @@ static void test_aspect_ratio_layout_and_state(void)
     zvp_aspect_recompute(&ctx, false);
     assert(ctx.layout.frame_rect.w == 640 && ctx.layout.frame_rect.h == 320);
 
-    /* 7. 安全复位后回到默认关闭，同时保留硬件面板探测快照 */
-    zvp_aspect_set_desqueeze(&ctx, ZVP_ASPECT_DESQ_1_80);
+    /* 6. 安全复位后回到默认关闭，同时保留硬件面板探测快照 */
     zvp_aspect_update_vdf_rect(&ctx, 50, 0, 540, 480);
     zvp_aspect_update_panel_aspect(&ctx, true, 0u, 2u);
     zvp_aspect_reset_defaults(&ctx);
     assert(!ctx.enabled);
-    assert(ctx.desqueeze == ZVP_ASPECT_DESQ_OFF);
     assert(ctx.preset_idx == 4u);
     assert(ctx.style == ZVP_ASPECT_STYLE_DIM_45);
     assert(ctx.hw.vdf_rect_valid && ctx.hw.vdf_rect.w == 540);
