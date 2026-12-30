@@ -1,3 +1,7 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "zvp_ui_internal.h"
 #include "lvgl.h"
 #include <stdio.h>
