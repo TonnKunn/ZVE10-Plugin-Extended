@@ -1284,6 +1284,35 @@ int zvp_bridge_movie_spec_incompatible(uint8_t hires_mode, uint8_t og_mode)
     return 0;
 }
 
+bool zvp_bridge_is_photo_or_non_movie(bool *out_known)
+{
+    if (zvp_hal_is_movie_recording()) {
+        if (out_known) {
+            *out_known = true;
+        }
+        return false;
+    }
+    bool mv_known = false;
+    bool is_movie = zvp_hal_is_movie_mode(&mv_known);
+    if (mv_known) {
+        if (out_known) {
+            *out_known = true;
+        }
+        return !is_movie;
+    }
+    uint8_t cat = 0u;
+    if (movie_read_u8(0x01071D27u, false, &cat)) {
+        if (out_known) {
+            *out_known = true;
+        }
+        return cat == 0u;
+    }
+    if (out_known) {
+        *out_known = false;
+    }
+    return false;
+}
+
 void zvp_bridge_drop_movie_rec_snapshot(void)
 {
     (void)zvp_hal_remove_file(ZVP_MOVIE_SNAP_PATH);

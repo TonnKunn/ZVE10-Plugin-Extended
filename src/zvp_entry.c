@@ -794,8 +794,10 @@ void zvp_runtime_save_prefs(void)
     cfg.zoom_bk_v2_reserved[1] = 0u;
 #endif
 #if ZVP_FEAT_HIRES
-    cfg.hires_mode = (uint8_t)g_rt.hires.mode;
-    cfg.opengate_mode = (uint8_t)g_rt.opengate.mode;
+    cfg.hires_mode = (uint8_t)(g_rt.hires_photo_suspended ? g_rt.hires_suspended_mode
+                                                          : g_rt.hires.mode);
+    cfg.opengate_mode = (uint8_t)(g_rt.hires_photo_suspended ? g_rt.og_suspended_mode
+                                                             : g_rt.opengate.mode);
     cfg.hires_reserved[0] = g_rt.hires_trial_armed ? ZVP_HIRES_TRIAL_FLAG_PENDING : 0u;
     cfg.hires_reserved[1] = g_rt.hires.hd60_100m ? 1u : 0u;
 #endif
@@ -1585,7 +1587,27 @@ static void load_prefs_and_apply(void)
         zvp_opengate_mode_t og_mode = zvp_opengate_sanitize_mode(cfg.opengate_mode);
         bool want_og = (og_mode != ZVP_OPENGATE_MODE_OFF);
         bool og_restore_blocked = false;
-        if (want_og) {
+        bool photo_known = false;
+        bool boot_in_photo = zvp_hires_is_photo_sensitive(want_hires ? cfg.hires_mode : 0u,
+                                                          want_og ? (uint8_t)og_mode : 0u) &&
+                             zvp_bridge_is_photo_or_non_movie(&photo_known) &&
+                             photo_known;
+        if (boot_in_photo) {
+            /* 拍照模式开机时严禁向 av-cam.bin 写入 OpenGate / 4:2:2 传感器与 IMOLA 位点，
+             * 先暂存到挂起状态，切回录像模式后再自动恢复，避免拍照/回放/休眠唤醒花屏或硬复位。 */
+            g_rt.hires_photo_suspended = true;
+            g_rt.hires_suspended_mode = want_hires ? (zvp_hires_mode_t)cfg.hires_mode : ZVP_HIRES_MODE_OFF;
+            g_rt.og_suspended_mode = want_og ? og_mode : ZVP_OPENGATE_MODE_OFF;
+            g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
+            g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
+            g_rt.hires_trial_armed = false;
+            g_rt.hires_trial_armed_ms = 0u;
+            want_hires = false;
+            want_og = false;
+            zvp_logf("[hires] boot in still/photo mode -> deferred hires=%u og=%u until movie mode",
+                     (unsigned)g_rt.hires_suspended_mode,
+                     (unsigned)g_rt.og_suspended_mode);
+        } else if (want_og) {
             /* #175/#181：恢复 OpenGate 前先把机身原厂录像规格切到 HD，
              * 避免上次硬复位/手动改回 4K 后在 4K 管线上直接套用 OpenGate 位点。 */
             zvp_movie_spec_t want_spec = zvp_hires_required_movie_spec(cfg.hires_mode,
@@ -1624,7 +1646,8 @@ static void load_prefs_and_apply(void)
             int ogrc = zvp_opengate_set_mode(&g_rt.opengate, og_mode);
             zvp_logf("[opengate] restore prefs -> mode=%u rc=%d msg=%s",
                      (unsigned)og_mode, ogrc, g_rt.opengate.status_msg);
-        } else if (!og_restore_blocked && cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF) {
+        } else if (!boot_in_photo && !og_restore_blocked &&
+                   cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF) {
             g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
             zvp_logf("[opengate] legacy/invalid prefs mode=%u -> reset to OFF",
                      (unsigned)cfg.opengate_mode);
