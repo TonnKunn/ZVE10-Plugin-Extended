@@ -797,7 +797,7 @@ void zvp_runtime_save_prefs(void)
     cfg.hires_mode = (uint8_t)g_rt.hires.mode;
     cfg.opengate_mode = (uint8_t)g_rt.opengate.mode;
     cfg.hires_reserved[0] = g_rt.hires_trial_armed ? ZVP_HIRES_TRIAL_FLAG_PENDING : 0u;
-    cfg.hires_reserved[1] = 0u;
+    cfg.hires_reserved[1] = g_rt.hires.hd60_100m ? 1u : 0u;
 #endif
 #if ZVP_FEAT_SAFETY_SHUTTER
     cfg.safety_preset = (uint8_t)g_rt.safety.preset;
@@ -1558,23 +1558,30 @@ static void load_prefs_and_apply(void)
         /* 上次会话遗留未还原的录像 Backup：已回滚原厂值，本次不再自动套用 hires/opengate */
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
-        zvp_logf("[hires] boot recovery: keep hires/opengate OFF (prefs mode=%u og=%u ignored)",
-                 (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode);
+        g_rt.hires.hd60_100m = false;
+        zvp_logf("[hires] boot recovery: keep hires/opengate OFF (prefs mode=%u og=%u hd60=%u ignored)",
+                 (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode,
+                 (unsigned)cfg.hires_reserved[1]);
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7 &&
-               zvp_hires_trial_should_downgrade(cfg.hires_reserved[0],
-                                                cfg.hires_mode,
-                                                cfg.opengate_mode)) {
+               (zvp_hires_trial_should_downgrade(cfg.hires_reserved[0],
+                                                 cfg.hires_mode,
+                                                 cfg.opengate_mode) ||
+                (cfg.hires_reserved[0] == ZVP_HIRES_TRIAL_FLAG_PENDING &&
+                 cfg.hires_reserved[1] != 0u))) {
         /* Issue #47：上次启用高采/OpenGate 试运行期内发生硬复位，本次自动降级为 OFF 避免开机自循环 */
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
         g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
+        g_rt.hires.hd60_100m = false;
         g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
-        zvp_logf("[hires] trial guard tripped: previous reset under hires=%u og=%u -> downgraded to OFF",
-                 (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode);
+        zvp_logf("[hires] trial guard tripped: previous reset under hires=%u og=%u hd60=%u -> downgraded to OFF",
+                 (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode,
+                 (unsigned)cfg.hires_reserved[1]);
         need_resave_prefs = true;
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7) {
         bool want_hires = (cfg.hires_mode > (uint8_t)ZVP_HIRES_MODE_OFF &&
                            cfg.hires_mode < (uint8_t)ZVP_HIRES_MODE_COUNT);
+        bool want_hd60 = (cfg.hires_reserved[1] == 1u);
         zvp_opengate_mode_t og_mode = zvp_opengate_sanitize_mode(cfg.opengate_mode);
         bool want_og = (og_mode != ZVP_OPENGATE_MODE_OFF);
         bool og_restore_blocked = false;
@@ -1593,7 +1600,7 @@ static void load_prefs_and_apply(void)
                 og_restore_blocked = true;
             }
         }
-        if (want_hires || want_og) {
+        if (want_hires || want_og || want_hd60) {
             /* 写入硬件位点前先将试运行标志 fsync 落盘，防止硬复位进入死循环 (Issue #47) */
             g_rt.hires_trial_armed = true;
             g_rt.hires_trial_armed_ms = 0u;
@@ -1607,6 +1614,11 @@ static void load_prefs_and_apply(void)
             int hrc = zvp_hires_set_mode(&g_rt.hires, (zvp_hires_mode_t)cfg.hires_mode);
             zvp_logf("[hires] restore prefs -> mode=%u rc=%d msg=%s",
                      (unsigned)cfg.hires_mode, hrc, g_rt.hires.status_msg);
+        }
+        if (want_hd60) {
+            int hdrc = zvp_hires_set_hd60_100m(&g_rt.hires, true);
+            zvp_logf("[hires] restore prefs -> hd60_100m=1 rc=%d msg=%s",
+                     hdrc, g_rt.hires.status_msg);
         }
         if (want_og) {
             int ogrc = zvp_opengate_set_mode(&g_rt.opengate, og_mode);
@@ -1871,10 +1883,12 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
         if (has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
             (cfg.hires_mode != (uint8_t)ZVP_HIRES_MODE_OFF ||
              cfg.opengate_mode != (uint8_t)ZVP_OPENGATE_MODE_OFF ||
-             cfg.hires_reserved[0] != 0u)) {
+             cfg.hires_reserved[0] != 0u ||
+             cfg.hires_reserved[1] != 0u)) {
             cfg.hires_mode = (uint8_t)ZVP_HIRES_MODE_OFF;
             cfg.opengate_mode = (uint8_t)ZVP_OPENGATE_MODE_OFF;
             cfg.hires_reserved[0] = 0u;
+            cfg.hires_reserved[1] = 0u;
             need_rewrite = true;
         }
 #endif

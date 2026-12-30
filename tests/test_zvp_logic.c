@@ -4484,8 +4484,10 @@ static void test_mode_dial_arming_keeps_inflight_zoom_route(void)
 typedef struct mock_hires_mem {
     uint8_t oril_hdr[0xC0];
     uint8_t site_buf[ZVP_HIRES_SITE_COUNT][ZVP_HIRES_MAX_SITE_BYTES];
+    uint8_t hd60_buf[ZVP_HD60_SITE_COUNT][ZVP_HIRES_MAX_SITE_BYTES];
     uint32_t write_calls;
     int32_t fail_write_site;
+    int32_t fail_hd60_site;
     bool    corrupt_verify_once;
 } mock_hires_mem_t;
 
@@ -4508,12 +4510,20 @@ static void mock_hires_reset(void)
     mock_hires_wr32(g_mock_hires.oril_hdr + 0xB8u, ZVP_HIRES_ORIL_DATA_VA);
     mock_hires_wr32(g_mock_hires.oril_hdr + 0xBCu, ZVP_HIRES_ORIL_DATA_SZ);
     g_mock_hires.fail_write_site = -1;
+    g_mock_hires.fail_hd60_site = -1;
 
     uint32_t cnt = 0u;
     const zvp_hires_site_t *sites = zvp_hires_get_sites(&cnt);
     assert(cnt == ZVP_HIRES_SITE_COUNT);
     for (uint32_t i = 0u; i < cnt; i++) {
         memcpy(g_mock_hires.site_buf[i], sites[i].stock, sites[i].len);
+    }
+
+    uint32_t hd60_cnt = 0u;
+    const zvp_hires_site_t *hd60_sites = zvp_hires_get_hd60_sites(&hd60_cnt);
+    assert(hd60_cnt == ZVP_HD60_SITE_COUNT);
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        memcpy(g_mock_hires.hd60_buf[i], hd60_sites[i].stock, hd60_sites[i].len);
     }
 }
 
@@ -4536,6 +4546,14 @@ static int mock_hires_phys_read(uint32_t pa, void *out_buf, size_t len)
             return 0;
         }
     }
+    uint32_t hd60_cnt = 0u;
+    const zvp_hires_site_t *hd60_sites = zvp_hires_get_hd60_sites(&hd60_cnt);
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        if (pa == hd60_sites[i].pa && len == hd60_sites[i].len) {
+            memcpy(out_buf, g_mock_hires.hd60_buf[i], len);
+            return 0;
+        }
+    }
     return -1;
 }
 
@@ -4551,6 +4569,17 @@ static int mock_hires_phys_write(uint32_t pa, const void *in_buf, size_t len)
                 return -1;
             }
             memcpy(g_mock_hires.site_buf[i], in_buf, len);
+            return 0;
+        }
+    }
+    uint32_t hd60_cnt = 0u;
+    const zvp_hires_site_t *hd60_sites = zvp_hires_get_hd60_sites(&hd60_cnt);
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        if (pa == hd60_sites[i].pa && len == hd60_sites[i].len) {
+            if (g_mock_hires.fail_hd60_site == (int32_t)i) {
+                return -1;
+            }
+            memcpy(g_mock_hires.hd60_buf[i], in_buf, len);
             return 0;
         }
     }
@@ -4816,6 +4845,56 @@ static void test_hires_49k_oversample_and_guards(void)
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, 3u) == ZVP_MOVIE_SPEC_STOCK);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_150M, 2u) == ZVP_MOVIE_SPEC_4K_30P);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_HD_8B_422_50M, ZVP_OPENGATE_MODE_OFF) == ZVP_MOVIE_SPEC_HD_30P);
+
+    /* 7. 1080p 50/60p 100M (HD rows 10/11) 独立开关、并存、回滚与 shutdown 还原测试 */
+    mock_hires_reset();
+    zvp_hires_init(&ctx, &ops);
+    uint32_t hd60_cnt = 0u;
+    const zvp_hires_site_t *hd60_sites = zvp_hires_get_hd60_sites(&hd60_cnt);
+    assert(hd60_sites != NULL);
+    assert(hd60_cnt == ZVP_HD60_SITE_COUNT);
+    assert(hd60_cnt == 6u);
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        assert(hd60_sites[i].len > 0u && hd60_sites[i].len <= ZVP_HIRES_MAX_SITE_BYTES);
+        assert(((hd60_sites[i].pa & 0xFFFu) + hd60_sites[i].len) <= 0x1000u);
+        for (uint32_t j = 0u; j < cnt; j++) {
+            assert(hd60_sites[i].pa != sites[j].pa);
+        }
+    }
+    assert(zvp_hires_set_hd60_100m(&ctx, true) == 0);
+    assert(ctx.hd60_100m);
+    assert(zvp_hires_is_enabled(&ctx));
+    assert(ctx.last_written == 6u);
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        assert(memcmp(g_mock_hires.hd60_buf[i], hd60_sites[i].patched, hd60_sites[i].len) == 0);
+    }
+    /* 与 6K/4.9K -> 4K 200M 并存且互相独立 */
+    assert(zvp_hires_set_mode(&ctx, ZVP_HIRES_MODE_49K_4K_200M) == 0);
+    assert(ctx.hd60_100m);
+    assert(zvp_hires_set_mode(&ctx, ZVP_HIRES_MODE_OFF) == 0);
+    assert(ctx.hd60_100m);
+    assert(zvp_hires_is_enabled(&ctx));
+    assert(zvp_hires_shutdown(&ctx) == 0);
+    assert(!ctx.hd60_100m);
+    assert(!zvp_hires_is_enabled(&ctx));
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        assert(memcmp(g_mock_hires.hd60_buf[i], hd60_sites[i].stock, hd60_sites[i].len) == 0);
+    }
+    /* 预检不匹配拒写 & 写入失败回滚 */
+    g_mock_hires.hd60_buf[2][0] ^= 0xFFu;
+    assert(zvp_hires_set_hd60_100m(&ctx, true) < 0);
+    assert(ctx.last_err == ZVP_HIRES_ERR_PREFLIGHT);
+    assert(ctx.last_err_site == 2);
+    mock_hires_reset();
+    zvp_hires_init(&ctx, &ops);
+    g_mock_hires.fail_hd60_site = 3;
+    assert(zvp_hires_set_hd60_100m(&ctx, true) < 0);
+    assert(!ctx.hd60_100m);
+    assert(ctx.last_err == ZVP_HIRES_ERR_WRITE_ROLLED);
+    assert(ctx.last_err_site == 3);
+    for (uint32_t i = 0u; i < hd60_cnt; i++) {
+        assert(memcmp(g_mock_hires.hd60_buf[i], hd60_sites[i].stock, hd60_sites[i].len) == 0);
+    }
 }
 
 typedef struct mock_libmpr_mem {

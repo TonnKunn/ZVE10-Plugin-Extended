@@ -60,6 +60,7 @@ extern "C" {
 #define ZVP_HIRES_ORIL_DATA_SZ    0x000D7A20u
 
 #define ZVP_HIRES_SITE_COUNT      33u
+#define ZVP_HD60_SITE_COUNT       6u
 #define ZVP_HIRES_CORE_SITE_COUNT 11u
 #define ZVP_HIRES_MP4_DIM_SITE    32u
 #define ZVP_HIRES_MAX_SITE_BYTES  42u
@@ -127,6 +128,7 @@ typedef struct zvp_hires_platform_ops {
 typedef struct zvp_hires_ctx {
     bool initialized;
     zvp_hires_mode_t mode;
+    bool             hd60_100m;
     zvp_hires_err_t  last_err;
     int32_t  last_err_site; /* 出错位点索引 (0..10), 无错为 -1 */
     uint32_t last_written;  /* 最近一次实际发生字节改写的位点数 */
@@ -146,6 +148,11 @@ typedef struct zvp_hires_ctx {
 const zvp_hires_site_t *zvp_hires_get_sites(uint32_t *out_count);
 
 /**
+ * @brief 获取 1080p 50p/60p 100M (HD rows 10/11) 补丁位点只读表（供校验与测试）。
+ */
+const zvp_hires_site_t *zvp_hires_get_hd60_sites(uint32_t *out_count);
+
+/**
  * @brief 初始化超采模块上下文（纯内存状态置为 OFF，不修改物理内存）。
  */
 void zvp_hires_init(zvp_hires_ctx_t *ctx, const zvp_hires_platform_ops_t *ops);
@@ -155,6 +162,12 @@ void zvp_hires_init(zvp_hires_ctx_t *ctx, const zvp_hires_platform_ops_t *ops);
  * @return 0 成功；负值失败（若写失败已自动回滚至原厂字节）。
  */
 int zvp_hires_set_mode(zvp_hires_ctx_t *ctx, zvp_hires_mode_t mode);
+
+/**
+ * @brief 独立开关 1080p 50p/60p 100M 高码率 (8 slices / High@L5.1)，执行 ORIL + preflight + 回滚保护。
+ * @return 0 成功；负值失败。
+ */
+int zvp_hires_set_hd60_100m(zvp_hires_ctx_t *ctx, bool enable);
 
 /**
  * @brief 关闭超采并强制还原全部分支为原厂字节（供退出或全量复位调用）。
@@ -199,7 +212,7 @@ void zvp_hires_host_set_orig_cb(int (*cb)(void *self, const uint8_t *param),
  */
 static inline bool zvp_hires_is_enabled(const zvp_hires_ctx_t *ctx)
 {
-    return ctx && ctx->mode != ZVP_HIRES_MODE_OFF;
+    return ctx && (ctx->mode != ZVP_HIRES_MODE_OFF || ctx->hd60_100m);
 }
 
 static inline bool zvp_hires_is_49k_mode(zvp_hires_mode_t mode)
