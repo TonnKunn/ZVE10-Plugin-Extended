@@ -25,6 +25,14 @@ on:
           - ja
           - th
           - id
+      runner:
+        description: "GitHub Runner OS (switch if one queue is busy)"
+        type: choice
+        required: true
+        default: "ubuntu-22.04"
+        options:
+          - ubuntu-22.04
+          - ubuntu-24.04
       feat_lut:
         description: "[滤镜] 色彩滤镜引擎与左滑抽屉 (含 V3 70 款内置滤镜)"
         type: boolean
@@ -113,7 +121,7 @@ on:
 jobs:
   build:
     name: Build (${{ inputs.profile }} / ${{ inputs.language }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner }}
 
     steps:
       - name: Checkout repository
