@@ -733,7 +733,7 @@ static void on_pose_row_locked(void *ud)
     zvp_runtime_t *rt = zvp_runtime_get();
     (void)ud;
     if (!rt) return;
-    s_disp.last_list_focus = s_disp.rows[ZVP_DISP_ROW_POSE].row;
+    zvp_ui_set_focus_obj(&rt->ui, s_disp.rows[ZVP_DISP_ROW_POSE].row);
     zvp_ui_v2_lock_desc_t d;
     memset(&d, 0, sizeof(d));
     d.title = ZVP_TR("无法打开: 姿势引导", "Cannot Open: Pose Guide", "Khong mo duoc: Pose Guide", "開けません: ポーズガイド", "เปิดไม่ได้: ไกด์ท่าโพส", "Terkunci: Panduan Pose", "無法開啟: 姿勢引導");
