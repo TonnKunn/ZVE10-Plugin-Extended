@@ -510,13 +510,13 @@ int zvp_abz_eval_step(int32_t target_mag_x100,
 
 const char *zvp_abz_mode_label(uint8_t mode, uint8_t lang)
 {
-    static const char *const k_labels[3][ZVP_LABEL_COUNT] = {
+    static const char *const k_labels[3][7] = {
         { "Optical",    "光学变焦", "Quang học", "光学ズーム", "ออปติคอล",   "Optik",     "光學變焦" },
         { "ClearImage", "清晰影像", "ClearImg",  "全画素超解像", "ClearImage", "ClearImage","清晰影像" },
         { "Digital",    "数字变焦", "Kỹ thuật",  "デジタル",   "ดิจิทัล",     "Digital",   "數位變焦" },
     };
     uint8_t m = (mode <= 2u) ? mode : 1u;
-    uint8_t l = (lang < (uint8_t)ZVP_LABEL_COUNT) ? lang : (uint8_t)ZVP_LABEL_EN;
+    uint8_t l = (lang <= (uint8_t)ZVP_LABEL_TW) ? lang : (uint8_t)ZVP_LABEL_EN;
     return k_labels[m][l];
 }
 
