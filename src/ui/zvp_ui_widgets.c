@@ -1257,7 +1257,7 @@ bool zvp_ui_v2_sub_on_key(zvp_ui_t *ui, lv_obj_t *btn_back,
     if (!ui || count <= 0) {
         return false;
     }
-    if (act_mask & (ZVP_ACT_CLOSE_MENU | ZVP_ACT_SYS_MENU)) {
+    if (act_mask & ZVP_ACT_CLOSE_MENU) {
         if (on_exit_fn) on_exit_fn(ui);
         return true;
     }
@@ -1381,7 +1381,7 @@ bool zvp_ui_v2_grid_on_key(zvp_ui_t *ui, lv_obj_t *btn_back,
     if (!ui || !btns || count <= 0 || cols <= 0) {
         return false;
     }
-    if (act_mask & (ZVP_ACT_CLOSE_MENU | ZVP_ACT_SYS_MENU)) {
+    if (act_mask & ZVP_ACT_CLOSE_MENU) {
         if (on_exit_fn) on_exit_fn(ui);
         return true;
     }
@@ -1655,7 +1655,7 @@ bool zvp_ui_v2_lock_popup_on_key(zvp_ui_t *ui, uint32_t act_mask)
     if (!s_lock_pop.open || !ui) {
         return false;
     }
-    if (act_mask & (ZVP_ACT_CLOSE_MENU | ZVP_ACT_SYS_MENU)) {
+    if (act_mask & ZVP_ACT_CLOSE_MENU) {
         zvp_ui_v2_hide_lock_popup(ui);
         return true;
     }

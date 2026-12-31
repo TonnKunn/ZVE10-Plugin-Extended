@@ -740,9 +740,9 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             zvp_ui_v2_subrow_set(&s_tools.abz_rows[1], false, false, zvp_abz_mode_label(rt->abz_mode, (uint8_t)lang), ZVP_UI_TONE_AMBER, NULL);
             zvp_ui_v2_subrow_set(&s_tools.abz_rows[2], false, false, zvp_zoom_focus_speed_label(rt->abz_speed, lang), ZVP_UI_TONE_AMBER, NULL);
             zvp_ui_v2_subrow_set(&s_tools.abz_rows[3], false, false, rt->abz_a_valid ? ma : ZVP_TR("标定 A", "Mark A", "Đặt A", "A設定", "ตั้ง A", "Set A", "標定 A"),
-                                 rt->abz_a_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 rt->abz_a_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_tools.abz_rows[4], false, false, rt->abz_b_valid ? mb : ZVP_TR("标定 B", "Mark B", "Đặt B", "B設定", "ตั้ง B", "Set B", "標定 B"),
-                                 rt->abz_b_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 rt->abz_b_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             bool ready = rt->abz_a_valid && rt->abz_b_valid;
             zvp_ui_v2_subrow_set(&s_tools.abz_rows[5], rt->abz_running, !ready,
                                  rt->abz_running ? ZVP_TR("停止", "Stop", "Dừng", "停止", "หยุด", "Henti", "停止")
@@ -752,7 +752,7 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             snprintf(st, sizeof(st), "Zoom: %s · A:%s -> B:%s · %s",
                      mcur, ma, mb, zvp_abz_mode_label(rt->abz_mode, (uint8_t)lang));
             zvp_ui_v2_set_sub_status(s_tools.abz_status_box, s_tools.abz_status_lbl, st,
-                                     rt->abz_running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY);
+                                     rt->abz_running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
         }
 
         char da[16], db[16], dcur[16], rsub[96];
@@ -767,9 +767,9 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             zvp_ui_v2_subrow_set(&s_tools.rack_rows[0], rt->rack_hud_visible, false, NULL, ZVP_UI_TONE_GREEN, NULL);
             zvp_ui_v2_subrow_set(&s_tools.rack_rows[1], false, false, zvp_zoom_focus_speed_label(rt->rack_speed, lang), ZVP_UI_TONE_AMBER, NULL);
             zvp_ui_v2_subrow_set(&s_tools.rack_rows[2], false, false, rt->rack_a_valid ? da : ZVP_TR("标定 A", "Mark A", "Đặt A", "A設定", "ตั้ง A", "Set A", "標定 A"),
-                                 rt->rack_a_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 rt->rack_a_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_tools.rack_rows[3], false, false, rt->rack_b_valid ? db : ZVP_TR("标定 B", "Mark B", "Đặt B", "B設定", "ตั้ง B", "Set B", "標定 B"),
-                                 rt->rack_b_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 rt->rack_b_valid ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             bool ready = rt->rack_a_valid && rt->rack_b_valid;
             zvp_ui_v2_subrow_set(&s_tools.rack_rows[4], rt->rack_running, !ready,
                                  rt->rack_running ? ZVP_TR("停止", "Stop", "Dừng", "停止", "หยุด", "Henti", "停止")
@@ -779,7 +779,7 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             snprintf(st, sizeof(st), "Focus: %s · A:%s -> B:%s · %s",
                      dcur, da, db, zvp_zoom_focus_speed_label(rt->rack_speed, lang));
             zvp_ui_v2_set_sub_status(s_tools.rack_status_box, s_tools.rack_status_lbl, st,
-                                     rt->rack_running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY);
+                                     rt->rack_running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
         }
     }
 #endif
@@ -856,7 +856,7 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                  ZVP_UI_TONE_GREEN, NULL);
 
             char test_buf[128];
-            zvp_ui_tone_t st_tone = ZVP_UI_TONE_GRAY;
+            zvp_ui_tone_t st_tone = ZVP_UI_TONE_NEUTRAL;
             if (rt->sound.last_error != 0) {
                 snprintf(test_buf, sizeof(test_buf),
                          ZVP_TR("转换失败 err=%d (需 16bit PCM WAV)", "Convert err=%d (16b PCM WAV)", "Lỗi %d", "変換失敗 err=%d (16bit PCM WAV)", "แปลงพลาด err=%d", "Err konversi=%d", "轉換失敗 err=%d"),

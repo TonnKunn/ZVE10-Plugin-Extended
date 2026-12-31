@@ -169,17 +169,17 @@ void zvp_ui_safety_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     bool preset_on = (sc->preset != ZVP_SAFETY_PRESET_OFF);
     zvp_ui_v2_subrow_set(&s_saf.rows[0], preset_on, false,
                          zvp_safety_preset_label(sc->preset, ui_lang),
-                         preset_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                         preset_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
 
     snprintf(vbuf, sizeof(vbuf), "%umm", (unsigned)mf);
     bool manual_active = (!sc->has_electronic_lens && sc->preset == ZVP_SAFETY_PRESET_AUTO_LENS);
     zvp_ui_v2_subrow_set(&s_saf.rows[1], manual_active, false, vbuf,
-                         manual_active ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GRAY, NULL);
+                         manual_active ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_NEUTRAL, NULL);
 
     bool mult_custom = (sc->mult_idx != 2u);
     zvp_ui_v2_subrow_set(&s_saf.rows[2], false, false,
                          zvp_safety_mult_label(sc->mult_idx, ui_lang),
-                         mult_custom ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GRAY, NULL);
+                         mult_custom ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_NEUTRAL, NULL);
 
     zvp_ui_v2_subrow_set(&s_saf.rows[3], sc->crop_15x, false, NULL, ZVP_UI_TONE_GREEN, NULL);
 
@@ -187,13 +187,13 @@ void zvp_ui_safety_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     bool steady_on = (sc->preset == ZVP_SAFETY_PRESET_STEADY);
     zvp_ui_v2_subrow_set(&s_saf.rows[4], steady_on, false,
                          st_sp ? st_sp->label : "--",
-                         steady_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                         steady_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
 
     const zvp_safety_speed_item_t *ac_sp = zvp_safety_speed_at(sc->action_speed_idx);
     bool action_on = (sc->preset == ZVP_SAFETY_PRESET_ACTION);
     zvp_ui_v2_subrow_set(&s_saf.rows[5], action_on, false,
                          ac_sp ? ac_sp->label : "--",
-                         action_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                         action_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
 
     if (s_saf.status_box && s_saf.status_lbl) {
         char stbuf[128], sspd[24];
@@ -207,7 +207,7 @@ void zvp_ui_safety_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                             "สถานะ: ปิด · ใช้ค่าชัตเตอร์เดิม",
                             "Aktif: OFF · Rana otomatis bawaan",
                             "目前: 已關閉 · 原廠自動快門邏輯"));
-            zvp_ui_v2_set_sub_status(s_saf.status_box, s_saf.status_lbl, stbuf, ZVP_UI_TONE_GRAY);
+            zvp_ui_v2_set_sub_status(s_saf.status_box, s_saf.status_lbl, stbuf, ZVP_UI_TONE_NEUTRAL);
         } else if (sc->has_electronic_lens && sc->live_focal_x10 > 0u) {
             snprintf(stbuf, sizeof(stbuf),
                      ZVP_TR("当前: %u.%umm(电子) · 底线 %s (%s)",

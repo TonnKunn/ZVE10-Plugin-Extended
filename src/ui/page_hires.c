@@ -1834,16 +1834,16 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             const char *fps_s = (s_img.og_fps == 0u) ? "24p" : "30p";
             zvp_ui_v2_subrow_set(&s_img.og_rows[0], og_on, false, NULL, ZVP_UI_TONE_GREEN, NULL);
             zvp_ui_v2_subrow_set(&s_img.og_rows[1], false, false, fps_s,
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.og_rows[2], false, false, k_d_txt[s_img.og_depth & 1u],
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.og_rows[3], false, false, k_f_txt[s_img.og_fmt & 1u],
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY,
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL,
                                  (s_img.og_fmt == 1u)
                                      ? ZVP_TR("4:2:0 支持机内回放", "In-camera playback supported", "Xem trên máy OK", "カメラ内再生可", "ดูในกล้องได้", "Bisa diputar di kamera", "4:2:0 支援機內重播")
                                      : ZVP_TR("4:2:2 需导出电脑回放", "Export to PC for playback", "Xem trên PC", "PC再生のみ", "ดูบน PC เท่านั้น", "Putar di PC saja", "4:2:2 需匯出電腦重播"));
             zvp_ui_v2_subrow_set(&s_img.og_rows[4], false, false, k_r_txt[s_img.og_rate & 3u],
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
 
             if (s_img.status_override[0]) {
                 zvp_ui_v2_set_sub_status(s_img.og_status_box, s_img.og_status_lbl,
@@ -1871,7 +1871,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                                 "ปิด · เปิดเพื่อซิงค์ไปที่ XAVC S FHD อัตโนมัติ",
                                                 "OFF · Aktifkan untuk sinkron XAVC S FHD",
                                                 "已關閉 · 開啟將自動切換機身至 XAVC S FHD"),
-                                         ZVP_UI_TONE_GRAY);
+                                         ZVP_UI_TONE_NEUTRAL);
             }
         }
     }
@@ -1908,22 +1908,22 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                 : (tgt == 2u) ? "FHD"
                                 : ZVP_TR("原厂", "Stock", "Gốc", "純正", "เดิม", "Bawaan", "原廠");
             zvp_ui_v2_subrow_set(&s_img.hr_rows[0], os_on, false, tgt_txt,
-                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.hr_rows[1], false, !os_on, "24/25p:6K · 30p:4.9K",
-                                 os_on ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GRAY, NULL);
+                                 os_on ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.hr_rows[2], false, !os_on || (res == 1u),
                                  k_d_txt[d & 1u],
-                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY,
+                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL,
                                  (res == 1u)
                                      ? ZVP_TR("4K 超采样固定 8-bit", "4K oversampling fixed at 8-bit", "4K cố định 8-bit", "4K は 8-bit 固定", "4K ล็อก 8-bit", "4K tetap 8-bit", "4K 超採樣固定 8-bit")
                                      : ZVP_TR("FHD 支持 10-bit 与 8-bit", "FHD supports 10-bit & 8-bit", "FHD hỗ trợ 10/8-bit", "FHD は 10/8-bit 対応", "FHD รองรับ 10/8-bit", "FHD mendukung 10/8-bit", "FHD 支援 10-bit 與 8-bit"));
             zvp_ui_v2_subrow_set(&s_img.hr_rows[3], false, true,
-                                 k_f_txt[f & 1u], ZVP_UI_TONE_GRAY,
+                                 k_f_txt[f & 1u], ZVP_UI_TONE_NEUTRAL,
                                  (res == 1u)
                                      ? ZVP_TR("4K 固定 4:2:0 · 支持机内回放", "4K fixed 4:2:0 · In-cam playback OK", "4K cố định 4:2:0", "4K 固定 4:2:0 · 本体再生可", "4K ล็อก 4:2:0 · ดูในกล้องได้", "4K tetap 4:2:0 · Putar di kamera OK", "4K 固定 4:2:0")
                                      : ZVP_TR("FHD 固定 4:2:2 · 需导出电脑回放", "FHD fixed 4:2:2 · PC playback only", "FHD cố định 4:2:2", "FHD 固定 4:2:2 · PC再生のみ", "FHD ล็อก 4:2:2 · ดูบน PC", "FHD tetap 4:2:2 · Putar di PC saja", "FHD 固定 4:2:2"));
             zvp_ui_v2_subrow_set(&s_img.hr_rows[4], false, !os_on, k_r_txt[r & 3u],
-                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
 
             if (s_img.status_override[0]) {
                 zvp_ui_v2_set_sub_status(s_img.hr_status_box, s_img.hr_status_lbl,
@@ -1951,7 +1951,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                                 "ค่าเดิม · เลือกความละเอียดเพื่อเปิดใช้งาน",
                                                 "Bawaan · Pilih Target Resolusi untuk aktifkan",
                                                 "原廠輸出 · 切換目標解析度即可開啟"),
-                                         ZVP_UI_TONE_GRAY);
+                                         ZVP_UI_TONE_NEUTRAL);
             }
         }
     }
@@ -1983,12 +1983,12 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 
         if (s_img.sub_highfps) {
             zvp_ui_v2_subrow_set(&s_img.hf_rows[0], hd60_r != 0u, false, k_60_txt[hd60_r],
-                                 (hd60_r != 0u) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 (hd60_r != 0u) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.hf_rows[1], hd120_r != 0u, false, k_120_txt[hd120_r],
-                                 (hd120_r != 0u) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 (hd120_r != 0u) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.hf_rows[2], false, !highfps_on,
                                  ZVP_TR("恢复原厂", "Reset", "Đặt lại", "戻す", "รีเซ็ต", "Reset", "恢復"),
-                                 highfps_on ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GRAY, NULL);
+                                 highfps_on ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.hf_rows[3], false, false, "L5.1 OK",
                                  ZVP_UI_TONE_AMBER, NULL);
 
@@ -2013,7 +2013,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                                 "ค่าเดิม · ปรับบิตเรต 50/60p หรือ 100/120p ด้านบน",
                                                 "Bawaan · Ubah bitrate 50/60p atau 100/120p di atas",
                                                 "原廠位元率 · 在上方提升 50/60p 或 100/120p"),
-                                         ZVP_UI_TONE_GRAY);
+                                         ZVP_UI_TONE_NEUTRAL);
             }
         }
     }
@@ -2062,9 +2062,9 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             bool busy = er_rec;
             zvp_ui_v2_subrow_set(&s_img.er_rows[0], craw_on, false, NULL, ZVP_UI_TONE_GREEN, NULL);
             zvp_ui_v2_subrow_set(&s_img.er_rows[1], false, busy, er_res_tag,
-                                 craw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 craw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.er_rows[2], false, busy, er_fmt_str,
-                                 craw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                 craw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             zvp_ui_v2_subrow_set(&s_img.er_rows[3], false, true, "USB PC", ZVP_UI_TONE_AMBER, NULL);
 
             char st_buf[160];
@@ -2088,7 +2088,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                          (unsigned)rt->craw.shm_snap.write_seq,
                          (unsigned)rt->craw.shm_snap.drop_seq);
                 zvp_ui_v2_set_sub_status(s_img.er_status_box, s_img.er_status_lbl, st_buf,
-                                         er_rec ? ZVP_UI_TONE_RED : (craw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY));
+                                         er_rec ? ZVP_UI_TONE_RED : (craw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL));
             }
         }
     }
@@ -2130,11 +2130,11 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                 uint8_t bit = raw14_bit_ro(&rt->raw14, r);
                 zvp_ui_v2_subrow_set(&s_img.raw_rows[r + 1], false, !raw_on,
                                      bit ? "14-bit" : "12-bit",
-                                     (raw_on && bit) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+                                     (raw_on && bit) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
             }
             for (uint8_t r = 3u; r < 6u; ++r) {
                 zvp_ui_v2_subrow_set(&s_img.raw_rows[r + 1], false, true,
-                                     "12-bit", ZVP_UI_TONE_GRAY, NULL);
+                                     "12-bit", ZVP_UI_TONE_NEUTRAL, NULL);
             }
             zvp_ui_v2_set_sub_status(s_img.raw_status_box, s_img.raw_status_lbl,
                                      raw_on ? raw_sum
@@ -2145,7 +2145,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                                      "ปิด · ความลึกบิต RAW เดิม",
                                                      "OFF · Kedalaman RAW bawaan",
                                                      "已關閉 · 原廠 RAW 位深"),
-                                     raw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY);
+                                     raw_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
         }
     }
 #endif

@@ -269,7 +269,7 @@ void zvp_ui_fbrk_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 
     fbrk_format_slot(rt, (int)fb->cfg.slot_c, vbuf, sizeof(vbuf));
     zvp_ui_v2_subrow_set(&s_fbrk.rows[3], false, active, vbuf,
-                         (fb->cfg.slot_c < 0) ? ZVP_UI_TONE_GRAY : ZVP_UI_TONE_AMBER, NULL);
+                         (fb->cfg.slot_c < 0) ? ZVP_UI_TONE_NEUTRAL : ZVP_UI_TONE_AMBER, NULL);
 
     zvp_ui_v2_subrow_set(&s_fbrk.rows[4], false, active,
                          ZVP_TR("填充", "Fill", "Điền", "読込", "เติม", "Isi", "填充"),
@@ -277,7 +277,7 @@ void zvp_ui_fbrk_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 
     if (s_fbrk.status_box && s_fbrk.status_lbl) {
         char sb[160];
-        zvp_ui_tone_t tone = ZVP_UI_TONE_GRAY;
+        zvp_ui_tone_t tone = ZVP_UI_TONE_NEUTRAL;
         if (fb_running || dexp_on) {
             snprintf(sb, sizeof(sb), "%s",
                      dexp_on ? ZVP_TR("双重曝光开启中，胶片包围已锁定", "Double Exposure active; Film Bracket locked", "Double Exposure dang bat", "多重露光有効中はロック", "ล็อกระหว่างเปิดภาพซ้อน", "Eksposur Ganda aktif; terkunci", "雙重曝光開啟中，已鎖定")

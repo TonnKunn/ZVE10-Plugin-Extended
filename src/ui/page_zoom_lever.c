@@ -532,7 +532,7 @@ static void control_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                               rt->input.dial_reverse
                                   ? ZVP_TR("W右/T左", "W-R/T-L", "W-P/T-T", "W右/T左", "Wขวา", "W-Kanan", "W右/T左")
                                   : ZVP_TR("W左/T右", "W-L/T-R", "W-T/T-P", "W左/T右", "Wซ้าย", "W-Kiri", "W左/T右"),
-                              ZVP_UI_TONE_GRAY, NULL);
+                              ZVP_UI_TONE_NEUTRAL, NULL);
             break;
         case ZVP_CTRL_ROW_DIAL_CENTER: {
             bool sup = zvp_bridge_center_replay_available();

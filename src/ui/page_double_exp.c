@@ -250,17 +250,17 @@ void zvp_ui_dexp_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     zvp_ui_v2_subrow_set(&s_dexp_sub.rows[2], false, active, dexp_alpha_ui_name(dx->cfg.ghost_alpha),
                          ZVP_UI_TONE_AMBER, NULL);
     zvp_ui_v2_subrow_set(&s_dexp_sub.rows[3], false, active, dexp_quality_ui_name(dx->cfg.quality),
-                         ZVP_UI_TONE_GRAY, NULL);
+                         ZVP_UI_TONE_NEUTRAL, NULL);
 
     bool can_retake = (dx->state == ZVP_DEXP_ARMED_2 || dx->state == ZVP_DEXP_DECODE_GHOST);
     zvp_ui_v2_subrow_set(&s_dexp_sub.rows[4], false, !can_retake,
                          can_retake ? ZVP_TR("重拍 1", "Retake 1", "Chụp 1", "再撮 1", "ถ่าย 1 ใหม่", "Ulang 1", "重拍 1")
                                     : ZVP_TR("无底片", "No Shot 1", "Chưa có 1", "1枚目なし", "ยังไม่มี 1", "Kosong", "無底片"),
-                         can_retake ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GRAY, NULL);
+                         can_retake ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_NEUTRAL, NULL);
 
     if (s_dexp_sub.status_box && s_dexp_sub.status_lbl) {
         char sb[160];
-        zvp_ui_tone_t tone = ZVP_UI_TONE_GRAY;
+        zvp_ui_tone_t tone = ZVP_UI_TONE_NEUTRAL;
         if (active) {
             snprintf(sb, sizeof(sb), "%s",
                      ZVP_TR("已武装：拍第 1 张后可切滤镜再拍第 2 张",

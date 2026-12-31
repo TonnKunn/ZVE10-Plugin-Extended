@@ -240,24 +240,24 @@ void zvp_ui_fb_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                          (fb->cfg.order == ZVP_FB_ORDER_0_MINUS_PLUS)
                              ? ZVP_TR("0 -> - -> +", "0 -> - -> + (Bi)", "0 -> - -> +", "0 -> - -> +", "0 -> - -> +", "0 -> - -> +", "0 -> - -> +")
                              : ZVP_TR("0 -> + (向远)", "0 -> + (Far)", "0 -> +", "0 -> +", "0 -> +", "0 -> +", "0 -> + (向遠)"),
-                         ZVP_UI_TONE_GRAY, NULL);
+                         ZVP_UI_TONE_NEUTRAL, NULL);
 
     snprintf(vbuf, sizeof(vbuf), "%ums", (unsigned)fb->cfg.settle_ms);
-    zvp_ui_v2_subrow_set(&s_fb.rows[4], false, running, vbuf, ZVP_UI_TONE_GRAY, NULL);
+    zvp_ui_v2_subrow_set(&s_fb.rows[4], false, running, vbuf, ZVP_UI_TONE_NEUTRAL, NULL);
 
     zvp_ui_v2_subrow_set(&s_fb.rows[5], fb->cfg.auto_switch_mf, running, NULL, ZVP_UI_TONE_GREEN, NULL);
 
     zvp_ui_v2_subrow_set(&s_fb.rows[6], false, running,
                          (fb->cfg.shutter_mode == ZVP_FB_SHUTTER_MODEL_EXEC) ? "ModelExec" : "Key Sim",
-                         ZVP_UI_TONE_GRAY, NULL);
+                         ZVP_UI_TONE_NEUTRAL, NULL);
 
     zvp_ui_v2_subrow_set(&s_fb.rows[7], false, running || !fb->lens.has_electronic_lens,
                          ZVP_TR("近 / 远", "Near / Far", "Gần / Xa", "近 / 遠", "ใกล้ / ไกล", "Dekat / Jauh", "近 / 遠"),
-                         ZVP_UI_TONE_GRAY, NULL);
+                         ZVP_UI_TONE_NEUTRAL, NULL);
 
     if (s_fb.status_box && s_fb.status_lbl) {
         char lb[160];
-        zvp_ui_tone_t tone = ZVP_UI_TONE_GRAY;
+        zvp_ui_tone_t tone = ZVP_UI_TONE_NEUTRAL;
         if (fb->lens.has_electronic_lens) {
             const char *fmode = !fb->lens.focus_mode_valid ? "--"
                               : (fb->lens.focus_mode == 1 ? "MF" : "AF");
@@ -268,7 +268,7 @@ void zvp_ui_fb_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                             "鏡頭 (%s %u.%umm) · %s"),
                      fmode, (unsigned)(fb->lens.focal_x10 / 10u), (unsigned)(fb->lens.focal_x10 % 10u),
                      fb->status_msg[0] ? fb->status_msg : zvp_fb_state_name(fb->state));
-            tone = running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY;
+            tone = running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL;
         } else {
             snprintf(lb, sizeof(lb), "%s",
                      ZVP_TR("未检测到电子触点镜头 (步进需要电子对焦马达)",

@@ -887,7 +887,7 @@ void zvp_ui_share_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     zvp_ui_v2_subrow_set(
         &s_sh.rows[2], false, false,
         sh->cfg.sta_ssid[0] ? sh->cfg.sta_ssid : ZVP_TR("选择", "Select", "Chọn", "選択", "เลือก", "Pilih", "選擇"),
-        sh->cfg.sta_ssid[0] ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_GRAY, NULL);
+        sh->cfg.sta_ssid[0] ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
 
     char chb[32];
     if (sh->cfg.ap_channel == 149u) snprintf(chb, sizeof(chb), "Ch.149 5G");
@@ -923,7 +923,7 @@ void zvp_ui_share_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
         zvp_ui_tone_t st_tone = (sh->state == ZVP_SHARE_READY) ? ZVP_UI_TONE_GREEN
                               : (sh->state == ZVP_SHARE_ERR) ? ZVP_UI_TONE_RED
                               : (sh->state == ZVP_SHARE_STARTING || sh->state == ZVP_SHARE_STOPPING) ? ZVP_UI_TONE_AMBER
-                              : ZVP_UI_TONE_GRAY;
+                              : ZVP_UI_TONE_NEUTRAL;
         zvp_ui_v2_set_sub_status(s_sh.status_box, s_sh.status_lbl, mline, st_tone);
     }
 }
