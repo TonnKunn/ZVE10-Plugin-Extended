@@ -234,6 +234,34 @@ static void footer_tel_resolve(void)
         "_ZN14CmnViewIsoUtil11getISOtoIntEi", k_vu2);
 }
 
+static int wrapper_iso_to_int(int w)
+{
+    static const int k_4b_6e[36] = {
+        12, 16, 32, 50, 80,
+        100, 125, 160, 200, 250, 320, 400, 500, 640, 800,
+        1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000,
+        10000, 12800, 16000, 20000, 25600, 32000, 40000, 51200, 64000, 80000,
+        102400
+    };
+    if (w == 0x01 || w == 0x22 || w == 0x6f) return 0; /* AUTO */
+    if (w >= 0x4b && w <= 0x6e) return k_4b_6e[w - 0x4b];
+    if (w == 0x70) return 100;
+    if (w == 0x71) return 200;
+    if (w == 0x72) return 400;
+    switch (w) {
+    case 0x03: return 25600;
+    case 0x04: return 51200;
+    case 0x05: return 102400;
+    case 0x0b: return 128000;
+    case 0x0c: return 160000;
+    case 0x0d: return 204800;
+    case 0x0e: return 256000;
+    case 0x0f: return 320000;
+    case 0x10: return 409600;
+    default:   return -1;
+    }
+}
+
 void zvp_bridge_read_footer_telemetry(zvp_footer_telemetry_t *out)
 {
     if (!out) {
@@ -288,18 +316,21 @@ void zvp_bridge_read_footer_telemetry(zvp_footer_telemetry_t *out)
         }
     }
 
-    if (s_ft_tel.iso_ctor && s_ft_tel.iso_dtor && s_ft_tel.iso_get && s_ft_tel.iso_to_int) {
+    if (s_ft_tel.iso_ctor && s_ft_tel.iso_dtor && s_ft_tel.iso_get) {
         _Alignas(8) uint8_t iso_w[64];
         memset(iso_w, 0, sizeof(iso_w));
         int cur = -1, mn = -1, mx = -1;
         s_ft_tel.iso_ctor(iso_w);
-        int rc = s_ft_tel.iso_get(iso_w, NULL, &cur, &mn, &mx, 0);
+        int rc = s_ft_tel.iso_get(iso_w, NULL, &cur, &mn, &mx, 0x01);
         s_ft_tel.iso_dtor(iso_w);
         if (rc >= 0 && cur >= 0) {
-            int val = s_ft_tel.iso_to_int(cur);
+            int val = wrapper_iso_to_int(cur);
+            if (val < 0 && s_ft_tel.iso_to_int) {
+                val = s_ft_tel.iso_to_int(cur);
+            }
             if (val > 0) {
                 snprintf(out->iso, sizeof(out->iso), "ISO %d", val);
-            } else {
+            } else if (val == 0) {
                 snprintf(out->iso, sizeof(out->iso), "AUTO");
             }
         }
@@ -1195,12 +1226,24 @@ int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec)
     if (spec == ZVP_MOVIE_SPEC_STOCK) {
         return zvp_bridge_restore_movie_rec_snapshot();
     }
-    if (spec < ZVP_MOVIE_SPEC_4K_30P || spec > ZVP_MOVIE_SPEC_HD_30P) {
+    if (spec < ZVP_MOVIE_SPEC_4K_30P || spec > ZVP_MOVIE_SPEC_HD_5060P) {
         return -EINVAL;
     }
     if (zvp_hal_is_movie_recording()) {
         zvp_logf("[movie_sync] skip spec=%u: camera is recording", (unsigned)spec);
         return -EBUSY;
+    }
+    bool is_mr = zvp_hal_is_mr_mode();
+    if (spec == ZVP_MOVIE_SPEC_HD_5060P) {
+        if (movie_snap_load_persisted() == 0) {
+            (void)zvp_bridge_restore_movie_rec_snapshot();
+        }
+        if (movie_current_is_hd(is_mr)) {
+            zvp_logf("[movie_sync] spec=HD_5060P: camera already at XAVC S HD (mr=%d)", is_mr ? 1 : 0);
+            return 0;
+        }
+        zvp_logf("[movie_sync] abort spec=HD_5060P: camera not in XAVC S HD (mr=%d)", is_mr ? 1 : 0);
+        return -ENOTSUP;
     }
 
     /* Issue #115：必须先读取并校验 TV 制式；读取失败/非法值一律中止，不得回落到固定表 */
@@ -1212,7 +1255,6 @@ int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec)
         return -ENOSYS;
     }
     bool is_ntsc = (tv_sys == 1u);
-    bool is_mr   = zvp_hal_is_mr_mode();
 
     if (movie_already_at_spec(spec, is_mr)) {
         zvp_logf("[movie_sync] already matched spec=%u (%s, mr=%d)",
@@ -1395,6 +1437,9 @@ int zvp_bridge_movie_spec_incompatible(uint8_t hires_mode, uint8_t og_mode)
     uint8_t tv_sys = 0u;
     bool tv_ok = movie_read_u8(ZVP_BKID_MV_TV_SYS, true, &tv_sys);
     bool is_ntsc = (tv_ok && tv_sys == 1u);
+    if (need == ZVP_MOVIE_SPEC_HD_5060P) {
+        return is_hd ? 0 : 1;
+    }
     if (need == ZVP_MOVIE_SPEC_HD_24P || need == ZVP_MOVIE_SPEC_HD_30P) {
         if (!is_hd) {
             return 1; /* 例如 OpenGate 生效时手动切回 4K */

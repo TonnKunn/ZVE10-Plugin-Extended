@@ -195,6 +195,31 @@ static void on_fbrk_sub_cycle(int delta, void *ud)
     fbrk_apply_slot_step(rt, r - 1u, delta, "sub_cycle");
 }
 
+static void on_fbrk_sub_locked(void *ud)
+{
+    uint32_t r = (uint32_t)(uintptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || r >= ZVP_FBRK_SUB_ROW_COUNT) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_fbrk.rows[r].row);
+    if (zvp_fbrk_is_active(&rt->fbrk)) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("胶片包围武装中", "Film Bracket Armed", "Film Bracket đang bật", "フィルムブラケット待機中", "คร่อมฟิล์มพร้อมทำงานอยู่", "Bracket Film Siaga", "膠片包圍武裝中"),
+            ZVP_TR("武装期间暂锁滤镜槽位更改。", "Slot changes are locked while Film Bracket is armed.", "Không thể đổi khe khi đang bật.", "待機中はスロット変更できません。", "ล็อกการแก้ไขช่องฟิลเตอร์ขณะเปิดพร้อมใช้งาน", "Slot dikunci saat Bracket Film siaga.", "武裝期間暫鎖槽位更改。"),
+            ZVP_TR("1. 请先关闭上方“武装胶片包围”开关。", "1. Toggle Arm Film Bracket OFF above first.", "1. Tắt công tắc Arm Film Bracket ở trên.", "1. 上のスイッチをオフにしてください。", "1. ปิดสวิตช์เปิดใช้งานด้านบนก่อน", "1. Matikan sakelar di atas lebih dulu.", "1. 請先關閉上方開關。"),
+            ZVP_TR("2. 修改槽位后再重新武装拍摄。", "2. Adjust slots A/B/C and re-arm.", "2. Chỉnh lại khe A/B/C rồi bật lại.", "2. スロット変更後に再有効化してください。", "2. ปรับช่อง A/B/C แล้วค่อยเปิดใหม่", "2. Atur ulang slot lalu aktifkan lagi.", "2. 修改後重新武裝。"),
+            ZVP_TR("提示: 已武装状态会直接监听下一次物理快门。", "Note: Armed state intercepts the next shutter press.", "Lưu ý: Trạng thái bật sẽ chờ bấm nút chụp.", "注意: 待機中は次のシャッター押下で発動します。", "หมายเหตุ: สถานะพร้อมจะดักจับการกดชัตเตอร์ครั้งถัดไป", "Catatan: Menunggu tekan rana berikutnya.", "提示: 武裝狀態將監聽下次快門。"));
+    } else {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("无法武装: 互斥模式启用中", "Cannot Arm: Conflict Active", "Xung đột tính năng", "待機不可: 排他機能有効", "เปิดไม่ได้: มีโหมดอื่นเปิดอยู่", "Konflik Aktif", "無法武裝: 互斥模式啟用中"),
+            ZVP_TR("当前有对焦包围或双重曝光处于启用状态。", "Focus Bracket or Double Exposure is active right now.", "Focus Bracket hoặc Double Exposure đang bật.", "フォーカスブラケットまたは多重露光が有効です。", "Focus Bracket หรือ Double Exposure กำลังเปิดอยู่", "Bracket Fokus / Eksposur Ganda aktif.", "目前有對焦包圍或雙重曝光啟用中。"),
+            ZVP_TR("1. 前往 Tools 关闭当前冲突工具。", "1. Stop/disarm the conflicting tool in Tools.", "1. Tắt tính năng xung đột ở menu Tools.", "1. Tools から競合機能を解除してください。", "1. ปิดโหมดที่ขัดแย้งใน Tools ก่อน", "1. Nonaktifkan alat yang bentrok di Tools.", "1. 請先關閉衝突工具。"),
+            ZVP_TR("2. 返回本页即可开启胶片模拟包围。", "2. Return here to arm Film Bracket.", "2. Quay lại đây để bật Film Bracket.", "2. その後この画面で有効化できます。", "2. กลับมาเปิดใช้หน้านี้ได้ทันที", "2. Kembali ke sini untuk mengaktifkan.", "2. 關閉後即可開啟。"),
+            ZVP_TR("提示: 胶片包围与景深包围、双重曝光不可同时使用。", "Note: Film Bracket cannot run alongside Focus Bracket or Double Exp.", "Lưu ý: Không chạy chung Focus Bracket / Phơi kép.", "注意: フォーカスブラケットや多重露光と併用不可。", "หมายเหตุ: ใช้ร่วมกับ Focus Bracket หรือภาพซ้อนไม่ได้", "Catatan: Tidak bisa dipakai bersama Bracket Fokus / Eksposur Ganda.", "提示: 無法與景深包圍或雙重曝光同開。"));
+    }
+}
+
 void zvp_ui_fbrk_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
                                void (*on_exit)(zvp_ui_t *ui))
 {
@@ -235,6 +260,10 @@ void zvp_ui_fbrk_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
         list,
         ZVP_TR("载入收藏前 3 款", "Load Top 3 Favorites", "Lấy 3 yêu thích", "お気に入り上位3件を読込", "โหลดรายการโปรด 3 อันดับ", "Muat 3 Favorit Teratas", "載入收藏前 3 款"),
         NULL, ZVP_UI_SUBROW_ACTION, false, on_fbrk_sub_press, NULL, (void *)(uintptr_t)4u, &s_fbrk.rows[4]);
+
+    for (int i = 0; i < 5; ++i) {
+        s_fbrk.rows[i].on_locked = on_fbrk_sub_locked;
+    }
 
     s_fbrk.status_box = zvp_ui_v2_make_sub_status(parent, &s_fbrk.status_lbl);
 }

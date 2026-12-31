@@ -163,6 +163,39 @@ static void on_fb_sub_cycle(int delta, void *ud)
     trigger_fb_cfg_step(rt, row_idx - 1u, delta, "sub_cycle");
 }
 
+static void on_fb_sub_locked(void *ud)
+{
+    uint32_t row_idx = (uint32_t)(uintptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || row_idx >= ZVP_FB_SUB_ROW_COUNT) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_fb.rows[row_idx].row);
+    if (!rt->fb.lens.has_electronic_lens) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("无法执行: 需要电子对焦镜头", "Electronic Lens Required", "Cần ống kính điện tử", "電子接点レンズが必要です", "ต้องใช้เลนส์ไฟฟ้า", "Lensa Elektronik Diperlukan", "需要電子對焦鏡頭"),
+            ZVP_TR("当前未检测到带电子触点的自动对焦马达镜头。", "No electronic AF motor lens detected on mount.", "Không phát hiện mô-tơ lấy nét điện tử.", "電子AFモーター付きレンズが検出されません。", "ไม่พบเลนส์ที่มีมอเตอร์โฟกัสไฟฟ้า", "Tidak ada lensa AF elektronik.", "未偵測到電子對焦馬達鏡頭。"),
+            ZVP_TR("1. 请安装索尼 E 卡口电子自动对焦镜头。", "1. Attach an electronic Sony E-mount AF lens.", "1. Lắp ống kính E-mount có AF điện tử.", "1. Eマウント電子AFレンズを装着してください。", "1. ใส่เลนส์ E-mount ที่มีระบบโฟกัสไฟฟ้า", "1. Pasang lensa AF Sony E-mount.", "1. 請安裝電子自動對焦鏡頭。"),
+            ZVP_TR("2. 确保镜头触点接触良好后重试。", "2. Re-seat lens if electronic contacts aren't reading.", "2. Lắp lại ống kính nếu chưa nhận.", "2. 接点を確認して再試行してください。", "2. ตรวจสอบขั้วสัมผัสเลนส์แล้วลองใหม่", "2. Pasang ulang lensa lalu coba lagi.", "2. 確認鏡頭接點後重試。"),
+            ZVP_TR("提示: 纯手动机械镜头无法通过软件步进对焦。", "Note: Manual mechanical lenses cannot be focus-stepped.", "Lưu ý: Lens MF cơ không điều khiển bước nét được.", "注意: 純手動レンズはステップ駆動できません。", "หมายเหตุ: เลนส์มือหมุนล้วนไม่รองรับการขยับโฟกัสอัตโนมัติ", "Catatan: Lensa manual tidak bisa digerakkan otomatis.", "提示: 純手動鏡頭無法軟體步進對焦。"));
+    } else if (zvp_fb_is_running(&rt->fb)) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("包围执行中", "Focus Bracket Running", "Đang chạy Focus Bracket", "フォーカスブラケット中", "กำลังถ่ายคร่อมโฟกัส", "Bracket Fokus Berjalan", "包圍執行中"),
+            ZVP_TR("拍摄队列运行期间暂锁参数修改。", "Step parameters are locked while stack capture is running.", "Không thể đổi thông số khi đang chụp.", "実行中は設定を変更できません。", "ล็อกค่าขณะกำลังถ่ายคร่อมโฟกัส", "Pengaturan dikunci saat pengambilan aktif.", "執行期間暫鎖參數修改。"),
+            ZVP_TR("1. 等待连拍完成或先点上方停止。", "1. Wait for stack to finish or Stop above.", "1. Đợi xong hoặc bấm Dừng ở trên.", "1. 完了を待つか上で停止してください。", "1. รอให้ถ่ายเสร็จหรือกดหยุดด้านบน", "1. Tunggu selesai atau hentikan di atas.", "1. 等待完成或先點停止。"),
+            ZVP_TR("2. 停止后即可修改步长与测试。", "2. Parameters unlock immediately once idle.", "2. Sau khi dừng có thể chỉnh lại.", "2. 待機状態で再調整できます。", "2. แก้ไขค่าได้ทันทีเมื่อหยุด", "2. Buka kunci otomatis setelah selesai.", "2. 停止後即可修改。"),
+            ZVP_TR("提示: 运行中改步长会导致景深序列错位。", "Note: Mid-stack changes would corrupt focus spacing.", "Lưu ý: Đổi giữa chừng sẽ lệch khoảng nét.", "注意: 実行中の変更はピント間隔が崩れます。", "หมายเหตุ: ห้ามเปลี่ยนค่าระหว่างถ่าย", "Catatan: Perubahan di tengah mengganggu jarak fokus.", "提示: 執行中修改會導致間距錯位。"));
+    } else {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("无法启动: 互斥模式启用中", "Cannot Start: Conflict Active", "Xung đột tính năng", "開始不可: 排他機能有効", "เริ่มไม่ได้: มีโหมดอื่นเปิดอยู่", "Konflik Aktif", "無法啟動: 互斥模式啟用中"),
+            ZVP_TR("当前有胶片包围或双重曝光处于武装状态。", "Film Bracket or Double Exposure is currently armed.", "Film Bracket hoặc Double Exposure đang bật.", "フィルムブラケットまたは多重露光が待機中です。", "Film Bracket หรือ Double Exposure กำลังเปิดอยู่", "Bracket Film / Eksposur Ganda sedang aktif.", "目前有膠片包圍或雙重曝光啟用中。"),
+            ZVP_TR("1. 前往 Tools 关闭当前武装的拍摄模式。", "1. Disarm active tool in Tools menu first.", "1. Tắt chế độ đang bật trong Tools trước.", "1. Tools から他機能を解除してください。", "1. ปิดโหมดอื่นในเมนู Tools ก่อน", "1. Matikan fitur aktif di menu Tools.", "1. 請先關閉互斥的拍攝工具。"),
+            ZVP_TR("2. 返回本页即可正常启动对焦包围。", "2. Return here to start Focus Bracket.", "2. Quay lại đây để chạy Focus Bracket.", "2. その後フォーカスブラケットを開始できます。", "2. กลับมาเริ่มใช้งานหน้านี้ได้ทันที", "2. Kembali ke sini untuk mulai.", "2. 關閉後即可正常啟動。"),
+            ZVP_TR("提示: 对焦包围与多张合成工具共享快门触发管线。", "Note: Cannot share shutter pipeline simultaneously.", "Lưu ý: Không thể dùng chung cổng chụp.", "注意: シャッター制御競合のため同時使用不可。", "หมายเหตุ: ใช้ทริกเกอร์ชัตเตอร์พร้อมกันไม่ได้", "Catatan: Jalur pemicu rana tidak bisa dipakai bersamaan.", "提示: 無法共用快門觸發管線。"));
+    }
+}
+
 void zvp_ui_fb_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
                               void (*on_exit)(zvp_ui_t *ui))
 {
@@ -183,6 +216,7 @@ void zvp_ui_fb_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
         ZVP_TR("启动对焦包围", "Run Focus Bracket", "Chạy Focus Bracket", "フォーカスブラケット開始", "เริ่มถ่ายคร่อมโฟกัส", "Mulai Bracket Fokus", "啟動對焦包圍"),
         ZVP_TR("自动步进对焦环并逐张触发快门", "Auto steps focus & captures stack", "Tự bước nét và chụp liên tiếp", "自動フォーカス移動して連続撮影", "ขยับโฟกัสและถ่ายอัตโนมัติ", "Geser fokus otomatis & potret", "自動步進對焦環並逐張拍攝"),
         ZVP_UI_SUBROW_ACTION, true, on_fb_sub_press, NULL, (void *)(uintptr_t)0u, &s_fb.rows[0]);
+    s_fb.rows[0].on_locked = on_fb_sub_locked;
 
     static const char *const k_titles[7] = {
         ZVP_TR("增量步长", "Focus Step", "Bước nét", "ステップ幅", "ระยะก้าว", "Langkah Fokus", "增量步長"),
@@ -199,6 +233,7 @@ void zvp_ui_fb_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
         zvp_ui_v2_make_subrow(list, k_titles[i], NULL, k, true,
                               on_fb_sub_press, (k == ZVP_UI_SUBROW_CYCLE) ? on_fb_sub_cycle : NULL,
                               (void *)(uintptr_t)(i + 1u), &s_fb.rows[i + 1u]);
+        s_fb.rows[i + 1u].on_locked = on_fb_sub_locked;
     }
 
     s_fb.status_box = zvp_ui_v2_make_sub_status(parent, &s_fb.status_lbl);

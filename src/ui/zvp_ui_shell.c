@@ -239,8 +239,8 @@ void zvp_ui_build(zvp_ui_t *ui)
     lv_obj_align(brand_lbl, LV_ALIGN_LEFT_MID, 16, 0);
 
     lv_obj_t *fw_lbl = zvp_ui_make_label(ui->m1_header, "FW 2.02/2.03",
-                                         &zvp_font_zh18, ZVP_COLOR_TEXT_SUB);
-    lv_obj_align(fw_lbl, LV_ALIGN_LEFT_MID, 152, 0);
+                                         &zvp_font_zh12, ZVP_COLOR_TEXT_SUB);
+    lv_obj_align(fw_lbl, LV_ALIGN_LEFT_MID, 168, 1);
 
     /* 右上 [C1 ×] 关闭按钮 */
     ui->btn_close_pill = lv_button_create(ui->m1_header);
@@ -353,14 +353,14 @@ void zvp_ui_build(zvp_ui_t *ui)
             lv_obj_clear_flag(vd, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
         }
         lv_obj_t *hl = zvp_ui_make_label(ui->m1_footer, k_ft_hdrs[i],
-                                         &zvp_font_zh18, ZVP_COLOR_TEXT_DIS);
-        lv_obj_set_pos(hl, col_x, 4);
+                                         &zvp_font_zh12, ZVP_COLOR_TEXT_DIS);
+        lv_obj_set_pos(hl, col_x, 5);
         lv_obj_set_width(hl, 160);
         lv_obj_set_style_text_align(hl, LV_TEXT_ALIGN_CENTER, 0);
 
         lv_obj_t *vl = zvp_ui_make_label(ui->m1_footer, "--",
                                          &zvp_font_zh20, ZVP_COLOR_WHITE);
-        lv_obj_set_pos(vl, col_x, 22);
+        lv_obj_set_pos(vl, col_x, 21);
         lv_obj_set_width(vl, 160);
         lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_CENTER, 0);
         ui->footer_vals[i] = vl;

@@ -470,7 +470,7 @@ static void on_disp_row_press(void *ud)
 #endif
 #if ZVP_FEAT_ASPECT
         case ZVP_DISP_ROW_ASPECT:
-            display_enter_mode(&rt->ui, ZVP_DISP_MODE_ASPECT_SUB);
+            display_enter_mode(&rt->ui, ZVP_DISP_MODE_ASPECT_LIVE);
             break;
 #endif
 #if ZVP_FEAT_POSE_GUIDE

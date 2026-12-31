@@ -415,6 +415,7 @@ if(NOT ZVP_BUILD_HOST_TESTS)
         src/zvp_font_${ZVP_FONT_LANG}24.c
         src/zvp_font_${ZVP_FONT_LANG}20.c
         src/zvp_font_${ZVP_FONT_LANG}18.c
+        src/zvp_font_${ZVP_FONT_LANG}12.c
     )
 
     set(ZVP_ASM_FEATURE_SOURCES "")

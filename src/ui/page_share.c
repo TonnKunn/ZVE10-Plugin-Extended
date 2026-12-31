@@ -766,6 +766,37 @@ static void on_sh_sub_cycle(int delta, void *ud)
     }
 }
 
+static void on_sh_chan_unlock_ap(void *ud)
+{
+    zvp_runtime_t *rt = zvp_runtime_get();
+    (void)ud;
+    if (!rt) return;
+    if (rt->share.cfg.wifi_mode != ZVP_SHARE_WIFI_AP) {
+        (void)zvp_share_toggle_wifi_mode(&rt->share);
+    }
+    zvp_ui_v2_hide_lock_popup(&rt->ui);
+    zvp_ui_refresh(&rt->ui);
+}
+
+static void on_sh_row_locked(void *ud)
+{
+    int r = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || r != 3) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_sh.rows[3].row);
+    zvp_ui_v2_lock_desc_t d;
+    memset(&d, 0, sizeof(d));
+    d.title = ZVP_TR("无法设置: 热点信道", "AP Channel Locked", "Kênh AP bị khóa", "APチャンネルロック中", "ช่อง AP ถูกล็อก", "Kanal AP Terkunci", "熱點通道已鎖定");
+    d.why = ZVP_TR("当前处于 STA 客户端模式，信道由路由器决定。", "Wi-Fi is in STA Client mode; channel follows router.", "Đang ở chế độ STA Client; kênh theo Router.", "STA子機モード時はルーター側のチャンネルに従います。", "โหมด STA ใช้ช่องสัญญาณตามเราเตอร์", "Mode STA mengikuti kanal router.", "目前處於 STA 模式，通道由路由器決定。");
+    d.guide_hdr = ZVP_TR("如何更改信道：", "To select AP channel:", "Cách đổi kênh AP:", "チャンネル変更方法:", "วิธีเปลี่ยนช่อง:", "Cara ubah kanal:", "如何更改通道：");
+    d.guide1 = ZVP_TR("1. 将 Wi-Fi 工作模式切换为 AP 热点（或点下方按钮）。", "1. Switch Wi-Fi Mode to AP Hotspot (or tap below).", "1. Đổi chế độ Wi-Fi sang AP Hotspot (hoặc bấm dưới).", "1. Wi-FiモードをAP親機へ切替。", "1. สลับโหมดเป็น AP Hotspot (หรือกดด้านล่าง)", "1. Ubah Mode Wi-Fi ke AP Hotspot.", "1. 將模式切換為 AP 熱點。");
+    d.guide2 = ZVP_TR("2. 切换后即可在此选 2.4GHz / 5GHz Ch.149。", "2. Then choose 2.4GHz or 5GHz Ch.149.", "2. Sau đó chọn kênh 2.4GHz / 5GHz.", "2. 切替後に 2.4GHz / 5GHz を選択可能。", "2. จากนั้นเลือกช่อง 2.4GHz หรือ 5GHz ได้", "2. Lalu pilih kanal 2.4GHz / 5GHz.", "2. 切換後即可選擇通道。");
+    d.note_red = ZVP_TR("提示: STA 模式下相机作为客户端接入外部热点，无需本机信道。", "Note: AP Channel only applies when camera hosts AP Hotspot.", "Lưu ý: Kênh AP chỉ áp dụng khi máy phát Wi-Fi.", "注意: カメラ親機動作時のみチャンネル指定が可能です。", "หมายเหตุ: ใช้ได้เฉพาะโหมดกล้องปล่อยฮอตสปอต AP", "Catatan: Hanya berlaku di mode AP Hotspot.", "提示: 僅 AP 熱點模式可用。");
+    d.action_lbl = ZVP_TR("切至 AP 热点模式", "Switch to AP Hotspot", "Chuyển sang AP Hotspot", "AP親機モードへ切替", "สลับเป็น AP Hotspot", "Pindah ke AP Hotspot", "切至 AP 熱點模式");
+    d.on_action = on_sh_chan_unlock_ap;
+    zvp_ui_v2_show_lock_popup(&rt->ui, &d);
+}
+
 void zvp_ui_share_subpage_build(zvp_ui_t *ui, lv_obj_t *page,
                                 void (*on_back)(zvp_ui_t *ui))
 {
@@ -812,6 +843,7 @@ void zvp_ui_share_subpage_build(zvp_ui_t *ui, lv_obj_t *page,
         list,
         ZVP_TR("热点信道 (AP)", "AP Channel", "Kênh AP", "APチャンネル", "ช่องสัญญาณ AP", "Kanal AP", "熱點通道 (AP)"),
         NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_sh_sub_cycle, (void *)3, &s_sh.rows[3]);
+    s_sh.rows[3].on_locked = on_sh_row_locked;
 
     zvp_ui_v2_make_subrow(
         list,

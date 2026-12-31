@@ -176,6 +176,39 @@ static void on_dexp_sub_cycle(int delta, void *ud)
     dexp_cycle_config(rt, r - 1u, delta, "sub_cycle");
 }
 
+static void on_dexp_sub_locked(void *ud)
+{
+    uint32_t r = (uint32_t)(uintptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || r >= ZVP_DEXP_SUB_ROW_COUNT) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_dexp_sub.rows[r].row);
+    if (r == 4u) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("无底片可重拍", "No Base Shot Yet", "Chưa có ảnh 1", "1枚目が未撮影です", "ยังไม่มีภาพตั้งต้น", "Belum Ada Foto 1", "無底片可重拍"),
+            ZVP_TR("仅在拍完第 1 张底片后才可重拍底片。", "Retake Shot 1 is only available after shooting Frame 1.", "Chỉ dùng được sau khi đã chụp ảnh 1.", "1枚目を撮影した後に再撮影できます。", "ใช้ได้หลังจากถ่ายภาพแรกเสร็จแล้วเท่านั้น", "Hanya tersedia setelah mengambil Foto 1.", "僅在拍完第 1 張後可重拍。"),
+            ZVP_TR("1. 先打开上方“武装双重曝光”开关。", "1. Arm Double Exposure switch above.", "1. Bật Phơi kép ở trên.", "1. 上の多重露光を有効化してください。", "1. เปิดสวิตช์ภาพซ้อนด้านบน", "1. Aktifkan Eksposur Ganda di atas.", "1. 先開啟上方雙重曝光開關。"),
+            ZVP_TR("2. 拍完第 1 张进入叠影后再按此键可重拍。", "2. Capture Frame 1 to enter Ghost preview first.", "2. Chụp ảnh 1 để vào xem trước bóng ma.", "2. 1枚目撮影後にここを押すと撮り直せます。", "2. ถ่ายภาพ 1 เพื่อเข้าโหมดภาพซ้อนก่อน", "2. Ambil foto 1 untuk masuk pratinjau.", "2. 拍完第 1 張後即可重拍。"),
+            ZVP_TR("提示: 当前处于未拍摄第 1 张状态。", "Note: Shoot Frame 1 first using the shutter button.", "Lưu ý: Hãy chụp ảnh 1 trước.", "注意: まず1枚目を撮影してください。", "หมายเหตุ: ถ่ายภาพ 1 ด้วยปุ่มชัตเตอร์ก่อน", "Catatan: Potret Foto 1 dulu.", "提示: 請先拍攝第 1 張底片。"));
+    } else if (zvp_dexp_is_active(&rt->dexp)) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("双重曝光武装中", "Double Exposure Armed", "Phơi kép đang bật", "多重露光待機中", "ภาพซ้อนพร้อมทำงานอยู่", "Eksposur Ganda Siaga", "雙重曝光武裝中"),
+            ZVP_TR("武装期间暂锁合成参数更改。", "Parameters are locked while Double Exposure is armed.", "Không thể sửa thông số khi đang bật.", "待機中は設定を変更できません。", "ล็อกค่าขณะเปิดพร้อมถ่ายภาพซ้อน", "Parameter dikunci saat siaga.", "武裝期間暫鎖參數修改。"),
+            ZVP_TR("1. 请先关闭上方“武装双重曝光”开关。", "1. Toggle Arm Double Exposure OFF above first.", "1. Tắt Phơi kép ở trên trước.", "1. 上のスイッチをオフにしてください。", "1. ปิดสวิตช์ด้านบนก่อน", "1. Matikan sakelar di atas dulu.", "1. 請先關閉上方開關。"),
+            ZVP_TR("2. 修改混合/透明度/画质后再重新武装。", "2. Adjust blend/opacity/quality and re-arm.", "2. Đổi thông số rồi bật lại.", "2. 設定変更後に再有効化してください。", "2. แก้ไขค่าแล้วค่อยเปิดใหม่", "2. Ubah lalu aktifkan lagi.", "2. 修改後重新武裝。"),
+            ZVP_TR("提示: 已武装时缓存分配已锁定。", "Note: Overlay buffers are locked while armed.", "Lưu ý: Bộ nhớ đệm đã khóa khi đang bật.", "注意: 待機中はバッファが固定されます。", "หมายเหตุ: บัฟเฟอร์ถูกล็อกขณะเปิดใช้งาน", "Catatan: Buffer dikunci saat siaga.", "提示: 武裝期間緩衝區已鎖定。"));
+    } else {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("无法武装: 互斥模式启用中", "Cannot Arm: Conflict Active", "Xung đột tính năng", "待機不可: 排他機能有効", "เปิดไม่ได้: มีโหมดอื่นเปิดอยู่", "Konflik Aktif", "無法武裝: 互斥模式啟用中"),
+            ZVP_TR("当前正使用姿势引导或包围拍摄工具。", "Pose Guide or Bracketing is currently active.", "Pose Guide hoặc Bracketing đang bật.", "ポーズガイドまたはブラケット機能が有効です。", "Pose Guide หรือถ่ายคร่อมเปิดอยู่", "Panduan Pose / Bracket aktif.", "目前正使用姿勢引導或包圍拍攝。"),
+            ZVP_TR("1. 先关闭 Display->姿势引导 或 Tools->包围。", "1. Turn OFF Display->Pose Guide or active Bracketing.", "1. Tắt Pose Guide hoặc Bracketing đang bật.", "1. ポーズガイドやブラケットをオフにしてください。", "1. ปิด Pose Guide หรือการถ่ายคร่อมก่อน", "1. Matikan Panduan Pose / Bracket dulu.", "1. 請先關閉姿勢引導或包圍工具。"),
+            ZVP_TR("2. 返回本页即可武装双重曝光。", "2. Return here to arm Double Exposure.", "2. Quay lại đây để bật Phơi kép.", "2. その後多重露光を有効化できます。", "2. กลับมาเปิดใช้หน้านี้ได้ทันที", "2. Kembali ke sini untuk mengaktifkan.", "2. 關閉後即可開啟。"),
+            ZVP_TR("提示: 双重曝光与姿势引导共用 1.23MB 叠影缓存。", "Note: Shares the 1.23MB full-screen overlay buffer with Pose Guide.", "Lưu ý: Dùng chung bộ nhớ phủ với Pose Guide.", "注意: ポーズガイドと1.23MBバッファを共有します。", "หมายเหตุ: ใช้หน่วยความจำเลเยอร์ร่วมกับ Pose Guide", "Catatan: Berbagi buffer 1.23MB dengan Panduan Pose.", "提示: 與姿勢引導共用疊影緩衝。"));
+    }
+}
+
 void zvp_ui_dexp_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
                                void (*on_exit)(zvp_ui_t *ui))
 {
@@ -216,6 +249,10 @@ void zvp_ui_dexp_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
         list,
         ZVP_TR("重拍第 1 张", "Retake Shot 1", "Chụp lại ảnh 1", "1枚目を撮り直す", "ถ่ายภาพ 1 ใหม่", "Ulang Foto 1", "重拍第 1 張"),
         NULL, ZVP_UI_SUBROW_ACTION, false, on_dexp_sub_press, NULL, (void *)(uintptr_t)4u, &s_dexp_sub.rows[4]);
+
+    for (int i = 0; i < 5; ++i) {
+        s_dexp_sub.rows[i].on_locked = on_dexp_sub_locked;
+    }
 
     s_dexp_sub.status_box = zvp_ui_v2_make_sub_status(parent, &s_dexp_sub.status_lbl);
 }

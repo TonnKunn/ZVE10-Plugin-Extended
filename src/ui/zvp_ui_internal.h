@@ -23,6 +23,7 @@ extern "C" {
 /* ============================================================================
  * 已编译外置粗体字库与图标集（禁止新增超出字库字符集的不常见符号）
  * ========================================================================== */
+extern const lv_font_t zvp_font_zh12;
 extern const lv_font_t zvp_font_zh18;
 extern const lv_font_t zvp_font_zh20;
 extern const lv_font_t zvp_font_zh24;
@@ -298,6 +299,9 @@ typedef struct zvp_ui_v2_lock_desc {
 } zvp_ui_v2_lock_desc_t;
 
 void zvp_ui_v2_show_lock_popup(zvp_ui_t *ui, const zvp_ui_v2_lock_desc_t *desc);
+void zvp_ui_v2_show_simple_lock(zvp_ui_t *ui, const char *title, const char *why,
+                                const char *guide1, const char *guide2,
+                                const char *note_red);
 void zvp_ui_v2_hide_lock_popup(zvp_ui_t *ui);
 bool zvp_ui_v2_lock_popup_is_open(void);
 bool zvp_ui_v2_lock_popup_on_key(zvp_ui_t *ui, uint32_t act_mask);

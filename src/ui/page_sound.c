@@ -385,6 +385,36 @@ static void on_rack_sub_cycle(int delta, void *ud)
     for (int i = 0; i < reps; ++i) zvp_rack_cycle_speed(rt);
     zvp_ui_refresh(&rt->ui);
 }
+
+static void on_abz_pull_locked(void *ud)
+{
+    (void)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_tools.abz_rows[5].row);
+    zvp_ui_v2_show_simple_lock(
+        &rt->ui,
+        ZVP_TR("无法执行: 未标定 A / B 两点", "Set Points A & B First", "Cần đặt đủ điểm A & B", "A / B 点を先に登録", "ตั้งจุด A และ B ก่อน", "Tandai Titik A & B Dulu", "請先標定 A / B 兩點"),
+        ZVP_TR("需同时标定起点 A 和终点 B 才能往返变焦。", "Both Point A and Point B must be marked before pulling zoom.", "Cần đánh dấu cả điểm A và điểm B trước khi chạy.", "A点とB点の両方を登録してから実行してください。", "ต้องกำหนดทั้งจุด A และจุด B ก่อนเริ่มซูม", "Titik A dan Titik B harus ditandai sebelum mulai.", "需同時標定 A / B 兩點才能執行。"),
+        ZVP_TR("1. 调整到目标起始焦段，按“标定起点 A”。", "1. Zoom to start focal position and press Mark A.", "1. Đưa zoom về vị trí đầu và bấm Đặt A.", "1. 開始倍率に合わせて「A点を登録」を押す。", "1. ซูมไปที่ตำแหน่งเริ่มต้นแล้วกด ตั้ง A", "1. Atur zoom awal lalu tekan Tandai A.", "1. 調整到起點並點選標定 A。"),
+        ZVP_TR("2. 调整到目标终点焦段，按“标定终点 B”。", "2. Zoom to end focal position and press Mark B.", "2. Đưa zoom đến vị trí cuối và bấm Đặt B.", "2. 終了倍率に合わせて「B点を登録」を押す。", "2. ซูมไปที่ตำแหน่งสุดท้ายแล้วกด ตั้ง B", "2. Atur zoom akhir lalu tekan Tandai B.", "2. 調整到終點並點選標定 B。"),
+        ZVP_TR("提示: 定焦镜头请将变焦类型设 Clear Image / Digital。", "Note: On prime lenses, choose Clear Image or Digital zoom mode.", "Lưu ý: Lens fix hãy dùng Clear Image / Digital.", "注意: 単焦点は超解像またはデジタルを選択してください。", "หมายเหตุ: เลนส์ฟิกซ์ให้เลือกโหมด Clear Image หรือ Digital", "Catatan: Untuk lensa fix gunakan mode Clear Image / Digital.", "提示: 定焦鏡頭請選擇 Clear Image / Digital。"));
+}
+
+static void on_rack_pull_locked(void *ud)
+{
+    (void)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_tools.rack_rows[4].row);
+    zvp_ui_v2_show_simple_lock(
+        &rt->ui,
+        ZVP_TR("无法执行: 未标定 A / B 焦点", "Set Focus Points A & B First", "Cần đặt đủ nét A & B", "A / B 焦点を先に登録", "ตั้งจุดโฟกัส A และ B ก่อน", "Tandai Fokus A & B Dulu", "請先標定 A / B 焦點"),
+        ZVP_TR("需先标定焦点 A 和焦点 B 才能自动往返拉焦。", "Both focus Point A and Point B must be marked first.", "Cần đánh dấu cả nét A và nét B trước khi chạy.", "焦点Aと焦点Bの両方を登録してから実行してください。", "ต้องกำหนดจุดโฟกัสทั้ง A และ B ก่อนเริ่มดึงโฟกัส", "Titik fokus A dan B harus ditandai dulu.", "需先標定焦點 A 與焦點 B。"),
+        ZVP_TR("1. 相机设为 MF，拧对焦环合焦到物体 A，点“标定 A”。", "1. Switch lens/camera to MF, focus subject A, press Mark A.", "1. Bật MF, lấy nét A rồi bấm Đặt A.", "1. MFで被写体Aに合わせて「A点を登録」。", "1. ตั้งเป็น MF โฟกัสวัตถุ A แล้วกด ตั้ง A", "1. Gunakan mode MF, fokus ke A lalu tekan Tandai A.", "1. 相機設 MF 並標定焦點 A。"),
+        ZVP_TR("2. 合焦到物体 B，点“标定 B”，再按执行。", "2. Focus subject B, press Mark B, then Pull A <-> B.", "2. Lấy nét B, bấm Đặt B rồi chạy.", "2. 被写体Bで「B点を登録」後に実行。", "2. โฟกัสวัตถุ B กด ตั้ง B แล้วค่อยเริ่มทำงาน", "2. Fokus ke B, tekan Tandai B lalu jalankan.", "2. 標定焦點 B 後即可執行。"),
+        ZVP_TR("提示: 需要带电子对焦马达的 E 卡口镜头与 MF 模式。", "Note: Requires electronic AF motor lens in MF mode.", "Lưu ý: Cần ống kính có mô tơ nét điện tử ở chế độ MF.", "注意: 電子モーターレンズと MF 設定が必要です。", "หมายเหตุ: ต้องใช้เลนส์มอเตอร์ไฟฟ้าในโหมด MF", "Catatan: Perlu lensa motor AF elektronik di mode MF.", "提示: 需電子對焦鏡頭並設為 MF。"));
+}
 #endif
 
 #if ZVP_FEAT_SOUND
@@ -591,6 +621,7 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
     zvp_ui_v2_make_subrow(az_list,
                           ZVP_TR("执行往返变焦", "Pull A <-> B Now", "Chạy A <-> B", "A <-> B 実行", "ซูม A <-> B", "Jalankan A <-> B", "執行往返變焦"),
                           NULL, ZVP_UI_SUBROW_ACTION, true, on_abz_sub_press, NULL, (void *)5, &s_tools.abz_rows[5]);
+    s_tools.abz_rows[5].on_locked = on_abz_pull_locked;
     s_tools.abz_status_box = zvp_ui_v2_make_sub_status(s_tools.sub_abz, &s_tools.abz_status_lbl);
     lv_obj_add_flag(s_tools.sub_abz, LV_OBJ_FLAG_HIDDEN);
 
@@ -617,6 +648,7 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
     zvp_ui_v2_make_subrow(rk_list,
                           ZVP_TR("执行往返拉焦", "Pull A <-> B Now", "Chạy A <-> B", "A <-> B 実行", "ดึงโฟกัส A <-> B", "Jalankan A <-> B", "執行往返拉焦"),
                           NULL, ZVP_UI_SUBROW_ACTION, false, on_rack_sub_press, NULL, (void *)4, &s_tools.rack_rows[4]);
+    s_tools.rack_rows[4].on_locked = on_rack_pull_locked;
     s_tools.rack_status_box = zvp_ui_v2_make_sub_status(s_tools.sub_rack, &s_tools.rack_status_lbl);
     lv_obj_add_flag(s_tools.sub_rack, LV_OBJ_FLAG_HIDDEN);
 #endif

@@ -319,6 +319,22 @@ static void on_pk_item_clicked(lv_event_t *e)
 }
 #endif
 
+static void on_ctrl_row_locked(void *ud)
+{
+    int idx = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || idx < 0 || idx >= s_ctrl.row_cnt) return;
+    s_ctrl.last_main_focus = s_ctrl.rows[idx].row;
+    zvp_ui_set_focus_obj(&rt->ui, s_ctrl.rows[idx].row);
+    zvp_ui_v2_show_simple_lock(
+        &rt->ui,
+        ZVP_TR("中键长按暂不可用", "Hold Center Unavailable", "Không khả dụng", "現在利用不可", "ไม่พร้อมใช้งาน", "Tidak Tersedia", "中鍵長按暫不可用"),
+        ZVP_TR("当前相机按键映射配置不支持中键回放穿透。", "Center-button replay pass-through is unavailable in this camera setup.", "Không hỗ trợ giữ nút giữa ở cấu hình máy hiện tại.", "現在のカメラ設定では中央長押し中継が利用できません。", "การตั้งค่ากล้องปัจจุบันไม่รองรับการกดกลางค้าง", "Tahan tombol tengah tidak tersedia di konfigurasi ini.", "目前相機按鍵組態不支援中鍵穿透。"),
+        ZVP_TR("1. 请改用“变焦拨杆 W / T 端”映射 Mode Dial。", "1. Map Mode Dial to Zoom Lever W or T above instead.", "1. Hãy gán Mode Dial vào cần zoom W / T ở trên.", "1. 上のズームレバー W/T へモードダイヤルを割当ててください。", "1. ใช้ก้านซูม W หรือ T เปิด Mode Dial ด้านบนแทน", "1. Petakan Mode Dial ke Tuas Zoom W / T di atas.", "1. 請改用變焦撥桿 W / T 映射 Mode Dial。"),
+        ZVP_TR("2. 确保 Sony 原厂菜单未禁用中键自定义。", "2. Check Sony menu Center Button custom settings.", "2. Kiểm tra tùy chỉnh nút giữa trong Menu máy.", "2. 本体のカスタマイズ設定もご確認ください。", "2. ตรวจสอบการตั้งค่าปุ่มกลางในเมนู Sony", "2. Periksa pengaturan tombol tengah di menu Sony.", "2. 確認原廠選單中鍵自訂設定。"),
+        ZVP_TR("提示: 虚拟模式拨盘仍可通过变焦拨杆稳定呼出。", "Note: Virtual Mode Dial remains available via Zoom Lever mapping.", "Lưu ý: Vẫn có thể mở Mode Dial qua cần zoom.", "注意: 仮想ダイヤルはズームレバー割当で常時利用可能です。", "หมายเหตุ: ยังสามารถเรียกวงแหวนโหมดผ่านก้านซูมได้", "Catatan: Mode Dial tetap tersedia lewat Tuas Zoom.", "提示: 仍可透過變焦撥桿呼出虛擬轉盤。"));
+}
+
 static void add_ctrl_row(zvp_ctrl_row_kind_t kind, const char *title, const char *sub,
                          bool has_switch, bool has_pill, bool has_chevron)
 {
@@ -328,6 +344,9 @@ static void add_ctrl_row(zvp_ctrl_row_kind_t kind, const char *title, const char
     zvp_ui_v2_make_row(s_ctrl.main_list, title, sub, has_switch, has_pill, has_chevron,
                        true, on_ctrl_row_press, NULL, (void *)(intptr_t)idx,
                        &s_ctrl.rows[idx]);
+    if (kind == ZVP_CTRL_ROW_DIAL_CENTER) {
+        s_ctrl.rows[idx].on_locked = on_ctrl_row_locked;
+    }
 }
 
 static void control_build(zvp_ui_t *ui, lv_obj_t *page)
