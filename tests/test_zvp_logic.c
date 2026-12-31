@@ -5436,7 +5436,7 @@ static void test_opengate_32_modes_and_guards(void)
 {
     uint32_t cnt = 0u;
     const zvp_opengate_site_t *sites = zvp_opengate_get_sites(&cnt);
-    assert(sites != NULL && cnt == ZVP_OPENGATE_SITE_COUNT && cnt == 41u);
+    assert(sites != NULL && cnt == ZVP_OPENGATE_SITE_COUNT && cnt == 43u);
     for (uint32_t i = 0u; i < cnt; i++) {
         assert(sites[i].pa >= ZVP_OPENGATE_AVCAM_PA_BASE);
         assert(sites[i].len == 2u || sites[i].len == 4u);
@@ -5555,19 +5555,19 @@ static void test_opengate_32_modes_and_guards(void)
     static const uint8_t exp_v_60p[4] = { 0x45u, 0x05u, 0x00u, 0x00u };
     assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_50P) == 0);
     assert(ctx.mode == ZVP_OPENGATE_MODE_OG32_50P);
-    assert(ctx.last_written == 18u);
+    assert(ctx.last_written == 20u);
     assert(memcmp(g_mock_og.site_buf[15], exp_v_50p, 4u) == 0);
     assert(memcmp(g_mock_og.site_buf[16], exp_v_50p, 4u) == 0);
     assert(memcmp(g_mock_og.site_buf[13], sites[13].stock, 4u) == 0);
     assert(memcmp(g_mock_og.site_buf[26], sites[26].patched, sites[26].len) == 0);
-    assert(memcmp(g_mock_og.site_buf[34], sites[34].patched, 4u) == 0);
-    assert(memcmp(g_mock_og.site_buf[40], sites[40].patched, 4u) == 0);
+    assert(memcmp(g_mock_og.site_buf[36], sites[36].patched, 4u) == 0);
+    assert(memcmp(g_mock_og.site_buf[42], sites[42].patched, 4u) == 0);
     assert(zvp_opengate_set_mode(&ctx, ZVP_OPENGATE_MODE_OG32_60P) == 0);
     assert(ctx.mode == ZVP_OPENGATE_MODE_OG32_60P);
     assert(memcmp(g_mock_og.site_buf[13], exp_v_60p, 4u) == 0);
     assert(memcmp(g_mock_og.site_buf[14], exp_v_60p, 4u) == 0);
     assert(memcmp(g_mock_og.site_buf[15], sites[15].stock, 4u) == 0);
-    assert(memcmp(g_mock_og.site_buf[38], sites[38].patched, 4u) == 0);
+    assert(memcmp(g_mock_og.site_buf[40], sites[40].patched, 4u) == 0);
     assert(zvp_opengate_shutdown(&ctx) == 0);
     for (uint32_t i = 0u; i < cnt; i++) {
         assert(memcmp(g_mock_og.site_buf[i], sites[i].stock, sites[i].len) == 0);

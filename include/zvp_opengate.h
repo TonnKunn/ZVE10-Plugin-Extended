@@ -62,7 +62,7 @@ extern "C" {
 #define ZVP_OPENGATE_ORIL_DATA_VA       0x64560700u /* ZV-E10 2.02/2.03 av-cam.bin */
 #define ZVP_OPENGATE_ORIL_DATA_SZ       0x000D7A20u
 
-#define ZVP_OPENGATE_SITE_COUNT         41u
+#define ZVP_OPENGATE_SITE_COUNT         43u
 #define ZVP_OPENGATE_MAX_SITE_BYTES     4u
 
 /* ZV-E10 2.03 libmpr.so :: mp4_tkhd_payload_serializer 偏移与 16.16 定点宽高常量 */

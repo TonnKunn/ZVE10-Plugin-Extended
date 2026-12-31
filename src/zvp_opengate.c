@@ -92,19 +92,21 @@ static const zvp_opengate_site_t k_opengate_sites[ZVP_OPENGATE_SITE_COUNT] = {
     { 0x03E8ABEEu, 2u, ZVP_OPENGATE_GRP_SPS_SAR32, { 0x01u, 0x04u }, { 0xFFu, 0x1Bu } },
     { 0x03E8ABF0u, 2u, ZVP_OPENGATE_GRP_SPS_SAR32, { 0x03u, 0x00u }, { 0x20u, 0x00u } },
 
-    /* 26..29: SEL_7c0 (0x639287C0, r0==4 50/60p) -> 0x44 (Mode 10) */
-    { 0x039287DEu, 4u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x8Au, 0x20u, 0x46u, 0x20u }, { 0x44u, 0x20u, 0x44u, 0x20u } },
-    { 0x039287F2u, 4u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x8Bu, 0x20u, 0x46u, 0x20u }, { 0x44u, 0x20u, 0x44u, 0x20u } },
+    /* 26..31: SEL_7c0 (0x639287C0, r0==4 50/60p) -> 0x44 (Mode 10) */
+    { 0x039287DEu, 2u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x8Au, 0x20u }, { 0x44u, 0x20u } },
+    { 0x039287E0u, 2u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x46u, 0x20u }, { 0x44u, 0x20u } },
+    { 0x039287F2u, 2u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x8Bu, 0x20u }, { 0x44u, 0x20u } },
+    { 0x039287F4u, 2u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x46u, 0x20u }, { 0x44u, 0x20u } },
     { 0x03928834u, 2u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x46u, 0x20u }, { 0x44u, 0x20u } },
     { 0x0392883Cu, 2u, ZVP_OPENGATE_GRP_MODE10_5060, { 0x46u, 0x20u }, { 0x44u, 0x20u } },
 
-    /* 30..33: config_start_param_avc HD rows 10/11 (59.94p / 50p) +0x56..+0x59 -> SAR 27:32 */
+    /* 32..35: config_start_param_avc HD rows 10/11 (59.94p / 50p) +0x56..+0x59 -> SAR 27:32 */
     { 0x03E8AA5Eu, 2u, ZVP_OPENGATE_GRP_SPS_SAR32_5060, { 0x01u, 0x04u }, { 0xFFu, 0x1Bu } },
     { 0x03E8AA60u, 2u, ZVP_OPENGATE_GRP_SPS_SAR32_5060, { 0x03u, 0x00u }, { 0x20u, 0x00u } },
     { 0x03E8AAC2u, 2u, ZVP_OPENGATE_GRP_SPS_SAR32_5060, { 0x01u, 0x04u }, { 0xFFu, 0x1Bu } },
     { 0x03E8AAC4u, 2u, ZVP_OPENGATE_GRP_SPS_SAR32_5060, { 0x03u, 0x00u }, { 0x20u, 0x00u } },
 
-    /* 34..37: PAL Mode 10 row[10] @ 0x03E78B98 H1/clk1/H2/clk2 -> H=520 (0x0208), clk=0x148101 (~50p) */
+    /* 36..39: PAL Mode 10 row[10] @ 0x03E78B98 H1/clk1/H2/clk2 -> H=520 (0x0208), clk=0x148101 (~50p) */
     { 0x03E78B98u, 4u, ZVP_OPENGATE_GRP_TIMING50P,
       { 0x6Bu, 0x02u, 0x00u, 0x00u }, { 0x08u, 0x02u, 0x00u, 0x00u } },
     { 0x03E78BA0u, 4u, ZVP_OPENGATE_GRP_TIMING50P,
@@ -114,13 +116,13 @@ static const zvp_opengate_site_t k_opengate_sites[ZVP_OPENGATE_SITE_COUNT] = {
     { 0x03E78BACu, 4u, ZVP_OPENGATE_GRP_TIMING50P,
       { 0x01u, 0x1Fu, 0x0Bu, 0x00u }, { 0x01u, 0x81u, 0x14u, 0x00u } },
 
-    /* 38..39: NTSC Mode 10 row[10] @ 0x03E78970 H1/H2 -> H=445 (0x01BD), clk=0x116101 沿用原厂 (~59.97p) */
+    /* 40..41: NTSC Mode 10 row[10] @ 0x03E78970 H1/H2 -> H=445 (0x01BD), clk=0x116101 沿用原厂 (~59.97p) */
     { 0x03E78970u, 4u, ZVP_OPENGATE_GRP_TIMING60P,
       { 0x6Bu, 0x02u, 0x00u, 0x00u }, { 0xBDu, 0x01u, 0x00u, 0x00u } },
     { 0x03E7897Cu, 4u, ZVP_OPENGATE_GRP_TIMING60P,
       { 0x6Bu, 0x02u, 0x00u, 0x00u }, { 0xBDu, 0x01u, 0x00u, 0x00u } },
 
-    /* 40: T4[10]+0x08 @ 0x03E786B4 readout mult 1 -> 2 (50/60p) */
+    /* 42: T4[10]+0x08 @ 0x03E786B4 readout mult 1 -> 2 (50/60p) */
     { 0x03E786B4u, 4u, ZVP_OPENGATE_GRP_T4_MULT2_5060,
       { 0x01u, 0x00u, 0x01u, 0x00u }, { 0x01u, 0x00u, 0x02u, 0x00u } },
 };
