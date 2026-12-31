@@ -617,10 +617,44 @@ void zvp_ui_aspect_format_summary(const zvp_runtime_t *rt, char *buf, size_t cap
     if (!rt || !buf || cap == 0u) return;
     if (out_active) *out_active = rt->aspect.enabled;
     const zvp_aspect_preset_t *cur_p = zvp_aspect_get_current_preset(&rt->aspect);
-    snprintf(buf, cap, "%s · %s\n%s",
+    snprintf(buf, cap, "%s · %s · %s",
              cur_p ? cur_p->label : "--",
              zvp_aspect_style_name(rt->aspect.style),
              zvp_aspect_guide_name(rt->aspect.guide));
+}
+
+void zvp_ui_aspect_toggle_enable(zvp_runtime_t *rt, const char *src)
+{
+    trigger_aspect_toggle(rt, src);
+    if (rt) zvp_ui_sync_overlay(&rt->ui);
+}
+
+void zvp_ui_aspect_cycle_preset(zvp_runtime_t *rt, int step, const char *src)
+{
+    if (!rt) return;
+    int idx = (int)rt->aspect.preset_idx + step;
+    while (idx < 0) idx += ZVP_ASPECT_PRESET_COUNT;
+    idx %= ZVP_ASPECT_PRESET_COUNT;
+    trigger_aspect_select_preset(rt, (uint8_t)idx, src);
+    zvp_ui_sync_overlay(&rt->ui);
+}
+
+void zvp_ui_aspect_cycle_style(zvp_runtime_t *rt, int step, const char *src)
+{
+    trigger_aspect_style_cycle(rt, step, src);
+    if (rt) zvp_ui_sync_overlay(&rt->ui);
+}
+
+void zvp_ui_aspect_cycle_guide(zvp_runtime_t *rt, int step, const char *src)
+{
+    trigger_aspect_guide_cycle(rt, step, src);
+    if (rt) zvp_ui_sync_overlay(&rt->ui);
+}
+
+void zvp_ui_aspect_cycle_par(zvp_runtime_t *rt, int step, const char *src)
+{
+    trigger_aspect_par_cycle(rt, step, src);
+    if (rt) zvp_ui_sync_overlay(&rt->ui);
 }
 
 void zvp_ui_aspect_workbench_reset_state(void)

@@ -194,6 +194,128 @@ bool zvp_bridge_wb_read(zvp_wb_state_t *out)
     out->shift_gm = shift1;  /* 真机标定：第 5 个出参 = G-M 轴 */
     return true;
 }
+
+typedef int  (*zvp_ds_read_t)(int id, void *buf);
+typedef void (*zvp_iso_ctor_t)(void *self);
+typedef void (*zvp_iso_dtor_t)(void *self);
+typedef int  (*zvp_iso_get_t)(void *self, void *product,
+                              int *out_cur, int *out_min, int *out_max,
+                              int def_iso);
+typedef int  (*zvp_iso_to_int_t)(int iso_enum);
+
+static struct {
+    bool             probed;
+    zvp_ds_read_t    ds_read;
+    zvp_iso_ctor_t   iso_ctor;
+    zvp_iso_dtor_t   iso_dtor;
+    zvp_iso_get_t    iso_get;
+    zvp_iso_to_int_t iso_to_int;
+} s_ft_tel;
+
+static void footer_tel_resolve(void)
+{
+    if (s_ft_tel.probed) {
+        return;
+    }
+    s_ft_tel.probed = true;
+    static const char k_vu2[] = "/usr/lib/viewUnified2.so";
+    if (!zvp_hal_find_module_base("viewUnified2.so")) {
+        return;
+    }
+    s_ft_tel.ds_read = (zvp_ds_read_t)zvp_hal_find_sym(
+        "_ZN11DataService4readE9DM_DATAIDPv", k_vu2);
+    s_ft_tel.iso_ctor = (zvp_iso_ctor_t)zvp_hal_find_sym(
+        "_ZN10WrapperIsoC1Ev", k_vu2);
+    s_ft_tel.iso_dtor = (zvp_iso_dtor_t)zvp_hal_find_sym(
+        "_ZN18WrapperSettingUtilD1Ev", k_vu2);
+    s_ft_tel.iso_get = (zvp_iso_get_t)zvp_hal_find_sym(
+        "_ZN10WrapperIso9getIsoNewEP15ViewBaseProductPNS_11WRAPPER_ISOES3_S3_S2_", k_vu2);
+    s_ft_tel.iso_to_int = (zvp_iso_to_int_t)zvp_hal_find_sym(
+        "_ZN14CmnViewIsoUtil11getISOtoIntEi", k_vu2);
+}
+
+void zvp_bridge_read_footer_telemetry(zvp_footer_telemetry_t *out)
+{
+    if (!out) {
+        return;
+    }
+    snprintf(out->shutter, sizeof(out->shutter), "--");
+    snprintf(out->aperture, sizeof(out->aperture), "--");
+    snprintf(out->iso, sizeof(out->iso), "--");
+    snprintf(out->wb, sizeof(out->wb), "--");
+
+    footer_tel_resolve();
+
+    if (s_ft_tel.ds_read) {
+        uint8_t buf[64];
+        memset(buf, 0, sizeof(buf));
+        (void)s_ft_tel.ds_read(1, buf);
+        uint16_t valid_s = (uint16_t)(buf[14] | ((uint16_t)buf[15] << 8));
+        uint16_t num = (uint16_t)(buf[0] | ((uint16_t)buf[1] << 8));
+        uint16_t denom = (uint16_t)(buf[2] | ((uint16_t)buf[3] << 8));
+        if (valid_s == 1u && num > 0u && denom > 0u && num != 0xffffu) {
+            if (denom == 1u) {
+                snprintf(out->shutter, sizeof(out->shutter), "%u\"", (unsigned)num);
+            } else if (num >= denom) {
+                uint32_t x10 = ((uint32_t)num * 10u + (uint32_t)denom / 2u) / (uint32_t)denom;
+                if ((x10 % 10u) == 0u) {
+                    snprintf(out->shutter, sizeof(out->shutter), "%u\"", (unsigned)(x10 / 10u));
+                } else {
+                    snprintf(out->shutter, sizeof(out->shutter), "%u.%u\"",
+                             (unsigned)(x10 / 10u), (unsigned)(x10 % 10u));
+                }
+            } else {
+                uint32_t d = ((uint32_t)denom + (uint32_t)num / 2u) / (uint32_t)num;
+                if (d < 1u) d = 1u;
+                snprintf(out->shutter, sizeof(out->shutter), "1/%u", (unsigned)d);
+            }
+        }
+
+        memset(buf, 0, sizeof(buf));
+        (void)s_ft_tel.ds_read(0, buf);
+        uint16_t valid_a = (uint16_t)(buf[10] | ((uint16_t)buf[11] << 8));
+        uint16_t f_x100 = (uint16_t)(buf[0] | ((uint16_t)buf[1] << 8));
+        if (valid_a != 0u && f_x100 > 0u && f_x100 != 0xffffu) {
+            if ((f_x100 % 100u) == 0u) {
+                snprintf(out->aperture, sizeof(out->aperture), "F%u", (unsigned)(f_x100 / 100u));
+            } else if ((f_x100 % 10u) == 0u) {
+                snprintf(out->aperture, sizeof(out->aperture), "F%u.%u",
+                         (unsigned)(f_x100 / 100u), (unsigned)((f_x100 / 10u) % 10u));
+            } else {
+                snprintf(out->aperture, sizeof(out->aperture), "F%u.%02u",
+                         (unsigned)(f_x100 / 100u), (unsigned)(f_x100 % 100u));
+            }
+        }
+    }
+
+    if (s_ft_tel.iso_ctor && s_ft_tel.iso_dtor && s_ft_tel.iso_get && s_ft_tel.iso_to_int) {
+        _Alignas(8) uint8_t iso_w[64];
+        memset(iso_w, 0, sizeof(iso_w));
+        int cur = -1, mn = -1, mx = -1;
+        s_ft_tel.iso_ctor(iso_w);
+        int rc = s_ft_tel.iso_get(iso_w, NULL, &cur, &mn, &mx, 0);
+        s_ft_tel.iso_dtor(iso_w);
+        if (rc >= 0 && cur >= 0) {
+            int val = s_ft_tel.iso_to_int(cur);
+            if (val > 0) {
+                snprintf(out->iso, sizeof(out->iso), "ISO %d", val);
+            } else {
+                snprintf(out->iso, sizeof(out->iso), "AUTO");
+            }
+        }
+    }
+
+    zvp_wb_state_t wb;
+    if (zvp_bridge_wb_read(&wb) && wb.valid) {
+        if (wb.kelvin > 0) {
+            snprintf(out->wb, sizeof(out->wb), "%dK", wb.kelvin);
+        } else if (wb.mode == 1) {
+            snprintf(out->wb, sizeof(out->wb), "AWB");
+        } else {
+            snprintf(out->wb, sizeof(out->wb), "WB %d", wb.mode);
+        }
+    }
+}
 #else
 bool zvp_bridge_wb_read(zvp_wb_state_t *out)
 {
@@ -201,6 +323,17 @@ bool zvp_bridge_wb_read(zvp_wb_state_t *out)
         memset(out, 0, sizeof(*out));
     }
     return false;
+}
+
+void zvp_bridge_read_footer_telemetry(zvp_footer_telemetry_t *out)
+{
+    if (!out) {
+        return;
+    }
+    snprintf(out->shutter, sizeof(out->shutter), "1/50");
+    snprintf(out->aperture, sizeof(out->aperture), "F1.8");
+    snprintf(out->iso, sizeof(out->iso), "ISO 800");
+    snprintf(out->wb, sizeof(out->wb), "5600K");
 }
 #endif /* !ZVP_HOST_TEST */
 

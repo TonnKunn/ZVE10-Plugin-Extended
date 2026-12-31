@@ -232,6 +232,15 @@ typedef struct zvp_wb_state {
 } zvp_wb_state_t;
 
 bool zvp_bridge_wb_read(zvp_wb_state_t *out);
+
+typedef struct zvp_footer_telemetry {
+    char shutter[16];
+    char aperture[16];
+    char iso[16];
+    char wb[16];
+} zvp_footer_telemetry_t;
+
+void zvp_bridge_read_footer_telemetry(zvp_footer_telemetry_t *out);
 void zvp_bridge_read_shoot_state(zvp_shoot_state_t *out);
 bool zvp_runtime_should_handle_native_touch(void);
 void zvp_bridge_cleanup_internal_drive_b(void);
@@ -366,12 +375,15 @@ typedef struct zvp_ui {
 
     lv_obj_t *scr;
     lv_obj_t *m1_shell;
+    lv_obj_t *m1_header;
     lv_obj_t *m1_topbar;
     lv_obj_t *tab_btns[ZVP_PAGE_COUNT];
     lv_obj_t *tab_lbls[ZVP_PAGE_COUNT];
     lv_obj_t *tab_inds[ZVP_PAGE_COUNT];
     lv_obj_t *btn_close_pill;
     lv_obj_t *m1_body;
+    lv_obj_t *m1_footer;
+    lv_obj_t *footer_vals[4];
     lv_obj_t *pages[ZVP_PAGE_COUNT];
 
 #if ZVP_FEAT_ZOOM_LEVER

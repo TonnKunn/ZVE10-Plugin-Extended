@@ -4,13 +4,12 @@
 #define ZVP_DEXP_SUB_ROW_COUNT 5
 
 typedef struct zvp_dexp_sub_ctx {
-    lv_obj_t *root;
-    lv_obj_t *btn_back;
-    lv_obj_t *lbl_head_info;
-    lv_obj_t *lbl_status;
-    zvp_ui_pm_row_t rows[ZVP_DEXP_SUB_ROW_COUNT];
-    int editing_row;
-    void (*on_exit)(zvp_ui_t *ui);
+    lv_obj_t           *root;
+    lv_obj_t           *btn_back;
+    zvp_ui_v2_subrow_t  rows[ZVP_DEXP_SUB_ROW_COUNT];
+    lv_obj_t           *status_box;
+    lv_obj_t           *status_lbl;
+    void              (*on_exit)(zvp_ui_t *ui);
 } zvp_dexp_sub_ctx_t;
 
 typedef struct zvp_dexp_hud_ctx {
@@ -149,53 +148,32 @@ static void dexp_rewind_action(zvp_runtime_t *rt, const char *src)
 static void on_dexp_back_clicked(lv_event_t *e)
 {
     (void)e;
-    s_dexp_sub.editing_row = -1;
-    for (int i = 0; i < ZVP_DEXP_SUB_ROW_COUNT; ++i) {
-        zvp_ui_set_row_editing(s_dexp_sub.rows[i].row, false);
-    }
     zvp_runtime_t *rt = zvp_runtime_get();
     if (rt && s_dexp_sub.on_exit) {
         s_dexp_sub.on_exit(&rt->ui);
     }
 }
 
-static void on_dexp_minus_clicked(lv_event_t *e)
+static void on_dexp_sub_press(void *ud)
 {
-    uint32_t row_idx = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    uint32_t r = (uint32_t)(uintptr_t)ud;
     zvp_runtime_t *rt = zvp_runtime_get();
-    if (!rt || row_idx >= ZVP_DEXP_SUB_ROW_COUNT) return;
-    zvp_ui_set_focus_obj(&rt->ui, s_dexp_sub.rows[row_idx].row);
-    dexp_cycle_config(rt, row_idx, -1, "touch_minus");
-}
-
-static void on_dexp_plus_clicked(lv_event_t *e)
-{
-    uint32_t row_idx = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
-    zvp_runtime_t *rt = zvp_runtime_get();
-    if (!rt || row_idx >= ZVP_DEXP_SUB_ROW_COUNT) return;
-    zvp_ui_set_focus_obj(&rt->ui, s_dexp_sub.rows[row_idx].row);
-    dexp_cycle_config(rt, row_idx, 1, "touch_plus");
-}
-
-static void dexp_row_action(zvp_runtime_t *rt, uint32_t row_idx, const char *src)
-{
-    if (!rt || row_idx >= ZVP_DEXP_SUB_ROW_COUNT) return;
-    if (row_idx <= 2u) {
-        dexp_cycle_config(rt, row_idx, 1, src);
-    } else if (row_idx == 3u) {
-        zvp_ui_dexp_toggle_arm(rt, src);
-    } else {
-        dexp_rewind_action(rt, src);
+    if (!rt || r >= ZVP_DEXP_SUB_ROW_COUNT) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_dexp_sub.rows[r].row);
+    if (r == 0u) {
+        zvp_ui_dexp_toggle_arm(rt, "sub_arm");
+    } else if (r == 4u) {
+        dexp_rewind_action(rt, "sub_rewind");
     }
 }
 
-static void on_dexp_row_clicked(lv_event_t *e)
+static void on_dexp_sub_cycle(int delta, void *ud)
 {
-    uint32_t row_idx = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    uint32_t r = (uint32_t)(uintptr_t)ud;
     zvp_runtime_t *rt = zvp_runtime_get();
-    if (!rt || row_idx >= ZVP_DEXP_SUB_ROW_COUNT) return;
-    zvp_ui_set_focus_obj(&rt->ui, s_dexp_sub.rows[row_idx].row);
-    dexp_row_action(rt, row_idx, "touch_row");
+    if (!rt || r < 1u || r > 3u) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_dexp_sub.rows[r].row);
+    dexp_cycle_config(rt, r - 1u, delta, "sub_cycle");
 }
 
 void zvp_ui_dexp_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
@@ -203,67 +181,43 @@ void zvp_ui_dexp_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
 {
     (void)ui;
     memset(&s_dexp_sub, 0, sizeof(s_dexp_sub));
-    s_dexp_sub.editing_row = -1;
     s_dexp_sub.root = parent;
     s_dexp_sub.on_exit = on_exit;
 
-    (void)zvp_ui_make_m1_subhead(parent,
-                                 ZVP_TR("双重曝光配置", "Double Exposure", "Cấu hình phơi kép", "多重露光設定", "ตั้งค่าภาพซ้อน", "Eksposur Ganda", "雙重曝光配置"),
-                                 on_dexp_back_clicked, NULL,
-                                 &s_dexp_sub.btn_back, &s_dexp_sub.lbl_head_info);
+    (void)zvp_ui_v2_subhead_create(
+        parent,
+        ZVP_TR("双重曝光", "Double Exposure", "Phơi kép", "多重露光", "ถ่ายภาพซ้อน", "Eksposur Ganda", "雙重曝光"),
+        on_dexp_back_clicked, NULL, &s_dexp_sub.btn_back, NULL);
 
-    lv_obj_t *st_bar = lv_obj_create(parent);
-    lv_obj_set_pos(st_bar, 16, 66);
-    lv_obj_set_size(st_bar, 608, 34);
-    lv_obj_set_style_bg_color(st_bar, ZVP_COLOR_M1_CARD, 0);
-    lv_obj_set_style_bg_opa(st_bar, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(st_bar, 1, 0);
-    lv_obj_set_style_border_color(st_bar, ZVP_COLOR_M1_BORDER, 0);
-    lv_obj_set_style_radius(st_bar, 4, 0);
-    lv_obj_set_style_pad_all(st_bar, 0, 0);
-    lv_obj_clear_flag(st_bar, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    s_dexp_sub.lbl_status = zvp_ui_make_label(st_bar, "", &zvp_font_zh18, ZVP_COLOR_TEXT_SUB);
-    lv_obj_set_pos(s_dexp_sub.lbl_status, 12, 7);
-    lv_obj_set_width(s_dexp_sub.lbl_status, 584);
-    lv_label_set_long_mode(s_dexp_sub.lbl_status, LV_LABEL_LONG_CLIP);
+    lv_obj_t *list = zvp_ui_v2_list_create(parent, 0, 45, 640, 304, 6, false);
 
-    lv_obj_t *list = lv_obj_create(parent);
-    lv_obj_set_pos(list, 16, 106);
-    lv_obj_set_size(list, 608, 314);
-    lv_obj_set_style_bg_opa(list, 0, 0);
-    lv_obj_set_style_border_width(list, 0, 0);
-    lv_obj_set_style_pad_all(list, 0, 0);
-    lv_obj_set_style_pad_row(list, 7, 0);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    zvp_ui_style_scrollbar_3px(list);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    zvp_ui_v2_make_subrow(
+        list,
+        ZVP_TR("武装双重曝光", "Arm Double Exposure", "Bật phơi kép", "多重露光待機", "เปิดภาพซ้อน", "Siagakan Eksposur Ganda", "武裝雙重曝光"),
+        ZVP_TR("拍 1 张底片 + 叠影构图拍第 2 张合成", "Shoot 1st base frame, compose & blend 2nd", "Chụp ảnh 1 rồi ghép ảnh 2 trực tiếp", "1枚目撮影後ライブ重ね合わせで2枚目合成", "ถ่ายภาพแรกแล้วซ้อนภาพที่ 2 สดๆ", "Potret foto 1 lalu gabung foto 2", "拍第 1 張後疊影拍攝第 2 張合成"),
+        ZVP_UI_SUBROW_SWITCH, false, on_dexp_sub_press, NULL, (void *)(uintptr_t)0u, &s_dexp_sub.rows[0]);
 
-    static const char *const k_titles[ZVP_DEXP_SUB_ROW_COUNT] = {
+    zvp_ui_v2_make_subrow(
+        list,
         ZVP_TR("混合模式", "Blend Mode", "Chế độ trộn", "合成モード", "โหมดผสาน", "Mode Campur", "混合模式"),
-        ZVP_TR("鬼影透明度", "Ghost Opacity", "Độ mờ bóng ma", "ガイド透過度", "ความทึบภาพเงา", "Opasitas Bayangan", "鬼影透明度"),
-        ZVP_TR("输出画质", "Output Quality", "Chất lượng xuất", "出力画質", "คุณภาพไฟล์", "Kualitas Output", "輸出畫質"),
-        ZVP_TR("武装开关", "Arm / Disarm", "Bật / Tắt", "待機スイッチ", "เปิด / ปิดใช้งาน", "Siaga / Batal", "武裝開關"),
-        ZVP_TR("重拍第 1 张", "Retake Shot 1", "Chụp lại ảnh 1", "1枚目を撮り直す", "ถ่ายภาพ 1 ใหม่", "Ulang Foto 1", "重拍第 1 張"),
-    };
+        NULL, ZVP_UI_SUBROW_CYCLE, false, NULL, on_dexp_sub_cycle, (void *)(uintptr_t)1u, &s_dexp_sub.rows[1]);
 
-    for (uint32_t i = 0u; i < ZVP_DEXP_SUB_ROW_COUNT; ++i) {
-        zvp_ui_make_m1_pm_row(list, k_titles[i],
-                              on_dexp_minus_clicked, on_dexp_plus_clicked,
-                              (void *)(uintptr_t)i, &s_dexp_sub.rows[i]);
-        if (i <= 2u) {
-            lv_obj_set_pos(s_dexp_sub.rows[i].lbl_val, 200, 14);
-            lv_obj_set_width(s_dexp_sub.rows[i].lbl_val, 244);
-            lv_obj_add_event_cb(s_dexp_sub.rows[i].row, on_dexp_row_clicked,
-                                LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-        } else {
-            lv_obj_add_flag(s_dexp_sub.rows[i].btn_minus, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(s_dexp_sub.rows[i].btn_plus, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_pos(s_dexp_sub.rows[i].lbl_val, 230, 14);
-            lv_obj_set_width(s_dexp_sub.rows[i].lbl_val, 352);
-            lv_obj_add_event_cb(s_dexp_sub.rows[i].row, on_dexp_row_clicked,
-                                LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-        }
-    }
+    zvp_ui_v2_make_subrow(
+        list,
+        ZVP_TR("鬼影透明度", "Ghost Opacity", "Độ mờ bóng ma", "ガイド透過度", "ความทึบภาพเงา", "Opasitas Bayangan", "鬼影透明度"),
+        NULL, ZVP_UI_SUBROW_CYCLE, false, NULL, on_dexp_sub_cycle, (void *)(uintptr_t)2u, &s_dexp_sub.rows[2]);
+
+    zvp_ui_v2_make_subrow(
+        list,
+        ZVP_TR("输出画质", "Output Quality", "Chất lượng xuất", "出力画質", "คุณภาพไฟล์", "Kualitas Output", "輸出畫質"),
+        NULL, ZVP_UI_SUBROW_CYCLE, false, NULL, on_dexp_sub_cycle, (void *)(uintptr_t)3u, &s_dexp_sub.rows[3]);
+
+    zvp_ui_v2_make_subrow(
+        list,
+        ZVP_TR("重拍第 1 张", "Retake Shot 1", "Chụp lại ảnh 1", "1枚目を撮り直す", "ถ่ายภาพ 1 ใหม่", "Ulang Foto 1", "重拍第 1 張"),
+        NULL, ZVP_UI_SUBROW_ACTION, false, on_dexp_sub_press, NULL, (void *)(uintptr_t)4u, &s_dexp_sub.rows[4]);
+
+    s_dexp_sub.status_box = zvp_ui_v2_make_sub_status(parent, &s_dexp_sub.status_lbl);
 }
 
 void zvp_ui_dexp_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
@@ -284,20 +238,29 @@ void zvp_ui_dexp_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 #if ZVP_FEAT_POSE_GUIDE
     pose_active = zvp_pose_is_active(&rt->pose);
 #endif
+    bool lock_arm = !active && (fb_running || fbrk_active || pose_active);
 
-    if (s_dexp_sub.lbl_head_info) {
-        char hb[64];
-        if (active) {
-            snprintf(hb, sizeof(hb), "%s", zvp_dexp_state_name(dx->state));
-        } else {
-            snprintf(hb, sizeof(hb), "%s", dexp_blend_ui_name(dx->cfg.blend_mode));
-        }
-        zvp_ui_set_label_if_changed(s_dexp_sub.lbl_head_info, hb);
-    }
+    zvp_ui_v2_subrow_set(&s_dexp_sub.rows[0], active, lock_arm, NULL, ZVP_UI_TONE_GREEN,
+                         (!active && pose_active) ? ZVP_TR("已锁定: 姿势引导启用中", "Locked: Pose Guide active", "Khoa: Pose Guide dang bat", "ロック中: ポーズガイド有効", "ล็อก: ไกด์ท่าโพสเปิดอยู่", "Terkunci: Panduan Pose aktif", "已鎖定: 姿勢引導啟用中")
+                         : (!active && (fb_running || fbrk_active)) ? ZVP_TR("已锁定: 包围拍摄启用中", "Locked: Bracketing active", "Khoa: Bracketing dang bat", "ロック中: ブラケット有効", "ล็อก: ถ่ายคร่อมเปิดอยู่", "Terkunci: Bracket aktif", "已鎖定: 包圍拍攝啟用中")
+                         : NULL);
 
-    if (s_dexp_sub.lbl_status) {
+    zvp_ui_v2_subrow_set(&s_dexp_sub.rows[1], false, active, dexp_blend_ui_name(dx->cfg.blend_mode),
+                         ZVP_UI_TONE_AMBER, NULL);
+    zvp_ui_v2_subrow_set(&s_dexp_sub.rows[2], false, active, dexp_alpha_ui_name(dx->cfg.ghost_alpha),
+                         ZVP_UI_TONE_AMBER, NULL);
+    zvp_ui_v2_subrow_set(&s_dexp_sub.rows[3], false, active, dexp_quality_ui_name(dx->cfg.quality),
+                         ZVP_UI_TONE_GRAY, NULL);
+
+    bool can_retake = (dx->state == ZVP_DEXP_ARMED_2 || dx->state == ZVP_DEXP_DECODE_GHOST);
+    zvp_ui_v2_subrow_set(&s_dexp_sub.rows[4], false, !can_retake,
+                         can_retake ? ZVP_TR("重拍 1", "Retake 1", "Chụp 1", "再撮 1", "ถ่าย 1 ใหม่", "Ulang 1", "重拍 1")
+                                    : ZVP_TR("无底片", "No Shot 1", "Chưa có 1", "1枚目なし", "ยังไม่มี 1", "Kosong", "無底片"),
+                         can_retake ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GRAY, NULL);
+
+    if (s_dexp_sub.status_box && s_dexp_sub.status_lbl) {
         char sb[160];
-        lv_color_t col = ZVP_COLOR_TEXT_SUB;
+        zvp_ui_tone_t tone = ZVP_UI_TONE_GRAY;
         if (active) {
             snprintf(sb, sizeof(sb), "%s",
                      ZVP_TR("已武装：拍第 1 张后可切滤镜再拍第 2 张",
@@ -305,80 +268,32 @@ void zvp_ui_dexp_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                             "Đã bật: chụp ảnh 1, đổi lọc, chụp ảnh 2",
                             "待機中: 1枚目撮影後にフィルタ切替可",
                             "พร้อม: ถ่ายใบ 1 เปลี่ยนฟิลเตอร์ แล้วถ่ายใบ 2", "Siaga: foto 1, ganti filter, foto 2", "已武裝：拍第 1 張後可切濾鏡再拍第 2 張"));
-            col = ZVP_COLOR_EDIT_GREEN;
+            tone = ZVP_UI_TONE_GREEN;
         } else if (dx->toast_msg[0] && dx->toast_until_ms != 0u) {
             snprintf(sb, sizeof(sb), "%s", dx->toast_msg);
-            col = (dx->last_err == ZVP_DEXP_ERR_NONE) ? ZVP_COLOR_EDIT_GREEN : ZVP_COLOR_FOCUS_AMBER;
-        } else if (fb_running || fbrk_active) {
+            tone = (dx->last_err == ZVP_DEXP_ERR_NONE) ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_AMBER;
+        } else if (lock_arm) {
             snprintf(sb, sizeof(sb), "%s",
-                     ZVP_TR("对焦/胶片包围运行中，双重曝光已锁定（互斥）",
-                            "Focus/Film bracket active; Double Exposure locked",
-                            "Focus/Bao phim đang chạy, phơi kép bị khóa",
-                            "ブラケット動作中のため多重露光はロック",
-                            "ล็อกภาพซ้อนระหว่างถ่ายคร่อม", "Bracket fokus/film aktif; Eksposur Ganda terkunci", "對焦/膠片包圍執行中，雙重曝光已鎖定（互斥）"));
-            col = ZVP_COLOR_FOCUS_AMBER;
-        } else if (pose_active) {
-            snprintf(sb, sizeof(sb), "%s",
-                     ZVP_TR("姿势引导开启中，双重曝光已锁定（互斥）",
-                            "Pose Guide active; Double Exposure locked",
-                            "Dáng mẫu đang bật, phơi kép bị khóa",
-                            "ポーズガイド有効中は多重露光ロック",
-                            "ล็อกภาพซ้อนเมื่อเปิดไกด์ท่าโพส", "Panduan Pose aktif; Eksposur Ganda terkunci", "姿勢引導開啟中，雙重曝光已鎖定（互斥）"));
-            col = ZVP_COLOR_FOCUS_AMBER;
-        } else if (dx->last_err == ZVP_DEXP_ERR_IN_PLAYBACK ||
-                   dx->last_err == ZVP_DEXP_ERR_RECORDING) {
+                     pose_active ? ZVP_TR("姿势引导开启中，双重曝光已锁定", "Pose Guide active; Double Exposure locked", "Khoa: Pose Guide dang bat", "ポーズガイド有効中はロック", "ล็อกระหว่างเปิดไกด์ท่าโพส", "Panduan Pose aktif; terkunci", "姿勢引導開啟中，已鎖定")
+                                 : ZVP_TR("包围拍摄运行中，双重曝光已锁定", "Bracketing active; Double Exposure locked", "Khoa: Bracketing dang bat", "ブラケット有効中はロック", "ล็อกระหว่างถ่ายคร่อม", "Bracket aktif; terkunci", "包圍拍攝執行中，已鎖定"));
+            tone = ZVP_UI_TONE_AMBER;
+        } else if (dx->last_err == ZVP_DEXP_ERR_IN_PLAYBACK || dx->last_err == ZVP_DEXP_ERR_RECORDING) {
             snprintf(sb, sizeof(sb), "%s",
                      ZVP_TR("当前处于回放/录像状态，无法开启",
                             "Playback/recording active, cannot arm",
                             "Đang phát lại/quay, không thể bật",
                             "再生/録画中は開始できません",
                             "ไม่สามารถเปิดขณะดูภาพหรืออัดวิดีโอ", "Mode putar/rekam aktif, tidak bisa siaga", "當前處於重播/錄影狀態，無法開啟"));
-            col = ZVP_COLOR_FOCUS_AMBER;
+            tone = ZVP_UI_TONE_AMBER;
         } else {
             snprintf(sb, sizeof(sb), "%s",
-                     ZVP_TR("第 1 张经硬件滤镜直出，第 2 张可现场切换滤镜后叠加",
+                     ZVP_TR("第 1 张硬件滤镜直出，第 2 张可切滤镜实时叠加",
                             "Shot 1 uses hardware filter; switch filter before shot 2",
                             "Ảnh 1 qua lọc phần cứng; đổi lọc trước ảnh 2",
                             "1枚目はHWフィルタ直出し、2枚目で切替合成",
-                            "ใบ 1 ใช้ฟิลเตอร์จริง ใบ 2 สลับฟิลเตอร์ซ้อนได้", "Foto 1 pakai filter; ganti filter sebelum foto 2", "第 1 張經硬體濾鏡直出，第 2 張可現場切換濾鏡後疊加"));
+                            "ใบ 1 ใช้ฟิลเตอร์จริง ใบ 2 สลับฟิลเตอร์ซ้อนได้", "Foto 1 pakai filter; ganti filter sebelum foto 2", "第 1 張硬體濾鏡直出，第 2 張可切濾鏡疊加"));
         }
-        zvp_ui_set_label_if_changed(s_dexp_sub.lbl_status, sb);
-        lv_obj_set_style_text_color(s_dexp_sub.lbl_status, col, 0);
-    }
-
-    zvp_ui_set_label_if_changed(s_dexp_sub.rows[0].lbl_val,
-                                dexp_blend_ui_name(dx->cfg.blend_mode));
-    lv_obj_set_style_text_color(s_dexp_sub.rows[0].lbl_val, ZVP_COLOR_FOCUS_AMBER, 0);
-
-    zvp_ui_set_label_if_changed(s_dexp_sub.rows[1].lbl_val,
-                                dexp_alpha_ui_name(dx->cfg.ghost_alpha));
-    lv_obj_set_style_text_color(s_dexp_sub.rows[1].lbl_val, ZVP_COLOR_FOCUS_AMBER, 0);
-
-    zvp_ui_set_label_if_changed(s_dexp_sub.rows[2].lbl_val,
-                                dexp_quality_ui_name(dx->cfg.quality));
-    lv_obj_set_style_text_color(s_dexp_sub.rows[2].lbl_val, ZVP_COLOR_WHITE, 0);
-
-    if (active) {
-        zvp_ui_set_label_if_changed(s_dexp_sub.rows[3].lbl_val,
-                                    ZVP_TR("退出武装 >", "Disarm >", "Tắt >", "待機解除 >", "ปิดใช้งาน >", "Batal >", "退出武裝 >"));
-        lv_obj_set_style_text_color(s_dexp_sub.rows[3].lbl_val, ZVP_COLOR_DANGER_RED, 0);
-    } else {
-        zvp_ui_set_label_if_changed(s_dexp_sub.rows[3].lbl_val,
-                                    ZVP_TR("立即启动 >", "Start >", "Bắt đầu >", "開始 >", "เริ่ม >", "Mulai >", "立即啟動 >"));
-        lv_obj_set_style_text_color(s_dexp_sub.rows[3].lbl_val,
-                                    (fb_running || fbrk_active || pose_active)
-                                        ? ZVP_COLOR_TEXT_DIS
-                                        : ZVP_COLOR_EDIT_GREEN, 0);
-    }
-
-    if (dx->state == ZVP_DEXP_ARMED_2 || dx->state == ZVP_DEXP_DECODE_GHOST) {
-        zvp_ui_set_label_if_changed(s_dexp_sub.rows[4].lbl_val,
-                                    ZVP_TR("重拍第 1 张 >", "Retake 1 >", "Chụp lại 1 >", "1枚目再撮 >", "ถ่ายใบ 1 ใหม่ >", "Ulang 1 >", "重拍第 1 張 >"));
-        lv_obj_set_style_text_color(s_dexp_sub.rows[4].lbl_val, ZVP_COLOR_FOCUS_AMBER, 0);
-    } else {
-        zvp_ui_set_label_if_changed(s_dexp_sub.rows[4].lbl_val,
-                                    ZVP_TR("无第 1 张", "No Shot 1", "Chưa có ảnh 1", "1枚目なし", "ยังไม่มีใบ 1", "Belum ada 1", "無第 1 張"));
-        lv_obj_set_style_text_color(s_dexp_sub.rows[4].lbl_val, ZVP_COLOR_TEXT_DIS, 0);
+        zvp_ui_v2_set_sub_status(s_dexp_sub.status_box, s_dexp_sub.status_lbl, sb, tone);
     }
 }
 
@@ -389,76 +304,10 @@ lv_obj_t *zvp_ui_dexp_subpage_initial_focus(void)
 
 bool zvp_ui_dexp_subpage_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask)
 {
-    if (!ui || !rt || !s_dexp_sub.rows[0].row) return false;
-
-    if (s_dexp_sub.editing_row >= 0 && s_dexp_sub.editing_row < 3) {
-        int r = s_dexp_sub.editing_row;
-        if (act_mask & (ZVP_ACT_NAV_LEFT | ZVP_ACT_NAV_DOWN | ZVP_ACT_DIAL_PREV)) {
-            dexp_cycle_config(rt, (uint32_t)r, -1, "key_edit");
-            return true;
-        }
-        if (act_mask & (ZVP_ACT_NAV_RIGHT | ZVP_ACT_NAV_UP | ZVP_ACT_DIAL_NEXT)) {
-            dexp_cycle_config(rt, (uint32_t)r, 1, "key_edit");
-            return true;
-        }
-        if (act_mask & ZVP_ACT_NAV_ENTER) {
-            zvp_ui_set_row_editing(s_dexp_sub.rows[r].row, false);
-            s_dexp_sub.editing_row = -1;
-            return true;
-        }
-        return true;
-    }
-
-    lv_obj_t *cur = ui->focused_obj;
-    if (cur == s_dexp_sub.btn_back) {
-        if (act_mask & (ZVP_ACT_NAV_ENTER | ZVP_ACT_NAV_LEFT)) {
-            if (s_dexp_sub.on_exit) s_dexp_sub.on_exit(ui);
-            return true;
-        }
-        if (act_mask & (ZVP_ACT_NAV_DOWN | ZVP_ACT_DIAL_NEXT | ZVP_ACT_NAV_RIGHT)) {
-            zvp_ui_set_focus_obj(ui, s_dexp_sub.rows[0].row);
-            return true;
-        }
-        return true;
-    }
-
-    int cur_idx = 0;
-    for (int i = 0; i < ZVP_DEXP_SUB_ROW_COUNT; ++i) {
-        if (cur == s_dexp_sub.rows[i].row) {
-            cur_idx = i;
-            break;
-        }
-    }
-
-    if (act_mask & (ZVP_ACT_NAV_UP | ZVP_ACT_DIAL_PREV)) {
-        if (cur_idx == 0) zvp_ui_set_focus_obj(ui, s_dexp_sub.btn_back);
-        else zvp_ui_set_focus_obj(ui, s_dexp_sub.rows[cur_idx - 1].row);
-        return true;
-    }
-    if (act_mask & (ZVP_ACT_NAV_DOWN | ZVP_ACT_DIAL_NEXT)) {
-        if (cur_idx + 1 < ZVP_DEXP_SUB_ROW_COUNT) {
-            zvp_ui_set_focus_obj(ui, s_dexp_sub.rows[cur_idx + 1].row);
-        }
-        return true;
-    }
-    if (act_mask & ZVP_ACT_NAV_LEFT) {
-        if (s_dexp_sub.on_exit) s_dexp_sub.on_exit(ui);
-        return true;
-    }
-    if (act_mask & (ZVP_ACT_NAV_ENTER | ZVP_ACT_NAV_RIGHT)) {
-        if (cur_idx <= 2) {
-            if (act_mask & ZVP_ACT_NAV_ENTER) {
-                s_dexp_sub.editing_row = cur_idx;
-                zvp_ui_set_row_editing(s_dexp_sub.rows[cur_idx].row, true);
-            } else {
-                dexp_cycle_config(rt, (uint32_t)cur_idx, 1, "key");
-            }
-        } else {
-            dexp_row_action(rt, (uint32_t)cur_idx, "key");
-        }
-        return true;
-    }
-    return false;
+    (void)rt;
+    if (!ui || !s_dexp_sub.rows[0].row) return false;
+    return zvp_ui_v2_sub_on_key(ui, s_dexp_sub.btn_back, s_dexp_sub.rows, ZVP_DEXP_SUB_ROW_COUNT,
+                                act_mask, s_dexp_sub.on_exit);
 }
 
 /* ============================================================================
@@ -691,10 +540,6 @@ void zvp_ui_dexp_format_summary(const zvp_runtime_t *rt, char *buf, size_t cap, 
 
 void zvp_ui_dexp_reset_state(void)
 {
-    s_dexp_sub.editing_row = -1;
-    for (int i = 0; i < ZVP_DEXP_SUB_ROW_COUNT; ++i) {
-        zvp_ui_set_row_editing(s_dexp_sub.rows[i].row, false);
-    }
 }
 
 #endif /* ZVP_FEAT_DOUBLE_EXP */
