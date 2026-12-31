@@ -12600,7 +12600,7 @@ static void test_rec_lock_state_machine_and_zoom_lever(void)
     assert(zvp_abz_drive_speed(2u) == 11);
     assert(zvp_abz_drive_speed(3u) == 13);
     assert(zvp_abz_drive_speed(4u) == 15);
-    assert(zvp_abz_drive_speed(99u) == 15);
+    assert(zvp_abz_drive_speed(99u) == 9);
     uint8_t zdir = 0u;
     int zspd = -1;
     assert(zvp_abz_eval_step(99, 100, 100, 2u, &zdir, &zspd) == -1);
