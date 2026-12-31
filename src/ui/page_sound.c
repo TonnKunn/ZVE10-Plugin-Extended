@@ -747,10 +747,6 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
                                                    "HUD: 切", "HUD: ปิด", "HUD: OFF", "浮窗: 關"),
                                             &zvp_font_zh18, ZVP_COLOR_FOCUS_AMBER);
     lv_obj_center(s_tools.lbl_abz_hud);
-#endif
-                                                    "HUD: 切", "HUD: ปิด", "HUD: OFF", "浮窗: 關"),
-                                             &zvp_font_zh18, ZVP_COLOR_FOCUS_AMBER);
-    lv_obj_center(s_tools.lbl_rack_hud);
 #endif /* ZVP_FEAT_ZOOM_LEVER */
 
 #if ZVP_FEAT_FOCUS_BRACKET
