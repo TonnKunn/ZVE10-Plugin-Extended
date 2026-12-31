@@ -134,8 +134,9 @@ jobs:
 
       - name: Install ARM soft-float toolchain & tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          APT_OPTS="-o Acquire::ForceIPv4=true -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 -o Acquire::Retries=3"
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y --no-install-recommends \
             gcc-arm-linux-gnueabi \
             g++-arm-linux-gnueabi \
             cmake \
