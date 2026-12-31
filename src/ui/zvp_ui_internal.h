@@ -212,6 +212,7 @@ typedef struct zvp_ui_v2_row {
     bool      active;
     void    (*on_press)(void *ud);
     void    (*on_side)(int delta, void *ud);
+    void    (*on_locked)(void *ud);
     void     *ud;
 } zvp_ui_v2_row_t;
 
@@ -240,6 +241,7 @@ typedef struct zvp_ui_v2_subrow {
     bool                  active;
     void                (*on_press)(void *ud);
     void                (*on_cycle)(int delta, void *ud);
+    void                (*on_locked)(void *ud);
     void                 *ud;
 } zvp_ui_v2_subrow_t;
 
@@ -282,6 +284,23 @@ void      zvp_ui_v2_style_grid_btn(lv_obj_t *btn, lv_obj_t *lbl,
 bool      zvp_ui_v2_grid_on_key(zvp_ui_t *ui, lv_obj_t *btn_back,
                                 lv_obj_t **btns, int count, int cols,
                                 uint32_t act_mask, void (*on_exit_fn)(zvp_ui_t *));
+
+typedef struct zvp_ui_v2_lock_desc {
+    const char *title;
+    const char *why;
+    const char *guide_hdr;
+    const char *guide1;
+    const char *guide2;
+    const char *note_red;
+    const char *action_lbl;
+    void      (*on_action)(void *ud);
+    void       *ud;
+} zvp_ui_v2_lock_desc_t;
+
+void zvp_ui_v2_show_lock_popup(zvp_ui_t *ui, const zvp_ui_v2_lock_desc_t *desc);
+void zvp_ui_v2_hide_lock_popup(zvp_ui_t *ui);
+bool zvp_ui_v2_lock_popup_is_open(void);
+bool zvp_ui_v2_lock_popup_on_key(zvp_ui_t *ui, uint32_t act_mask);
 
 /* ============================================================================
  * Shell 壳体与子页/工作台调度接口

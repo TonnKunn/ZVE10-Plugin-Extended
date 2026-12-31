@@ -1267,6 +1267,164 @@ static void on_raw_sub_cycle(int delta, void *ud)
  * Build
  * ========================================================================== */
 
+#if ZVP_FEAT_HIRES || ZVP_FEAT_CRAW
+static zvp_img_row_kind_t s_img_lock_target;
+
+static void img_unlock_and_open(void *ud)
+{
+    zvp_runtime_t *rt = zvp_runtime_get();
+    (void)ud;
+    if (!rt) return;
+
+#if ZVP_FEAT_CRAW
+    if (rt->craw.mode == ZVP_CRAW_LIRO_RAW_W0) {
+        (void)zvp_craw_set_mode(&rt->craw, ZVP_CRAW_LIRO_BYPASS);
+        er_apply_og_for_res(rt, s_img.er_res, false);
+    }
+#endif
+#if ZVP_FEAT_HIRES
+    trigger_hires_disable_all(rt, "lock_pop_unlock", true);
+#endif
+    switch (s_img_lock_target) {
+#if ZVP_FEAT_HIRES
+    case ZVP_IMG_KIND_OPENGATE:
+        sync_pickers_from_rt(rt);
+        imaging_enter_subpage(&rt->ui, ZVP_IMG_SUB_OPENGATE);
+        break;
+    case ZVP_IMG_KIND_OVERSAMPLE:
+        sync_pickers_from_rt(rt);
+        imaging_enter_subpage(&rt->ui, ZVP_IMG_SUB_HIRES);
+        break;
+    case ZVP_IMG_KIND_HIGHFPS:
+        imaging_enter_subpage(&rt->ui, ZVP_IMG_SUB_HIGHFPS);
+        break;
+#endif
+#if ZVP_FEAT_CRAW
+    case ZVP_IMG_KIND_EXTREC:
+        imaging_enter_subpage(&rt->ui, ZVP_IMG_SUB_EXTREC);
+        break;
+#endif
+    default:
+        break;
+    }
+}
+
+static void on_main_row_locked(void *ud)
+{
+    int idx = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || idx < 0 || idx >= s_img.main_count) return;
+
+    s_img.last_main_focus = s_img.main_rows[idx].row;
+    s_img_lock_target = s_img.main_kinds[idx];
+
+    bool craw_on = false;
+#if ZVP_FEAT_CRAW
+    craw_on = (rt->craw.mode == ZVP_CRAW_LIRO_RAW_W0);
+#endif
+    bool og_on = false, os_on = false, highfps_on = false;
+#if ZVP_FEAT_HIRES
+    zvp_hires_mode_t eff_hr = rt->hires_photo_suspended ? rt->hires_suspended_mode : rt->hires.mode;
+    zvp_opengate_mode_t eff_og = rt->hires_photo_suspended ? rt->og_suspended_mode : rt->opengate.mode;
+    uint8_t cr = 0u, cd = 0u, cf = 0u, crt = 2u;
+    bool hires_on = hires_unpack_mode(eff_hr, &cr, &cd, &cf, &crt);
+    bool bin_on = (eff_og == ZVP_OPENGATE_MODE_BINNING_24P || eff_og == ZVP_OPENGATE_MODE_BINNING_30P);
+    og_on = !craw_on && bin_on;
+    os_on = !craw_on && !bin_on && hires_on && (cr == 0u || cr == 1u);
+    highfps_on = (rt->hires.hd60_rate != 0u) || rt->hires.hd60_100m || (rt->hires.hd120_rate != 0u);
+#endif
+
+    const char *why = ZVP_TR("当前已有互斥拍摄模式处于启用状态。",
+                             "Another mutually exclusive video mode is active.",
+                             "Đang bật chế độ quay xung đột.",
+                             "別の排他動画モードが有効です。",
+                             "มีโหมดวิดีโออื่นที่ขัดแย้งกันเปิดอยู่",
+                             "Mode video lain yang saling eksklusif sedang aktif.",
+                             "目前已有互斥拍攝模式處於啟用狀態。");
+    if (highfps_on) {
+        why = ZVP_TR("当前正使用 FHD 高帧率码率 (50-120p)，无法同时叠加该模式。",
+                     "FHD High-FPS Bitrate (50-120p) is active right now.",
+                     "Đang bật Bitrate FHD High-FPS (50-120p).",
+                     "現在 FHD 高FPS (50-120p) が有効なため併用不可。",
+                     "กำลังเปิด FHD High-FPS Bitrate (50-120p) อยู่",
+                     "FHD High-FPS Bitrate (50-120p) sedang aktif.",
+                     "目前正使用 FHD 高幀率位元率 (50-120p)。");
+    } else if (og_on) {
+        why = ZVP_TR("当前正使用 OpenGate 3:2 片门模式，无法同时叠加该模式。",
+                     "OpenGate 3:2 is currently active right now.",
+                     "OpenGate 3:2 đang hoạt động.",
+                     "現在 OpenGate 3:2 が有効なため併用不可。",
+                     "กำลังเปิดใช้งาน OpenGate 3:2 อยู่",
+                     "OpenGate 3:2 sedang aktif.",
+                     "目前正使用 OpenGate 3:2 片門模式。");
+    } else if (os_on) {
+        why = ZVP_TR("当前正使用 4K / FHD (6K/4.9K) 超采样，无法同时运行。",
+                     "4K / FHD Oversampling (6K / 4.9K) is currently active.",
+                     "Đang bật 4K / FHD Oversampling (6K / 4.9K).",
+                     "現在 4K / FHD オーバーサンプリングが有効です。",
+                     "กำลังเปิด 4K / FHD Oversampling (6K / 4.9K) อยู่",
+                     "4K / FHD Oversampling (6K / 4.9K) sedang aktif.",
+                     "目前正使用 4K / FHD 超採樣模式。");
+    } else if (craw_on) {
+        why = ZVP_TR("当前正使用 USB RAW (cRAW) 外录，无法同时运行。",
+                     "USB ExtRec (cRAW) is currently armed right now.",
+                     "USB ExtRec (cRAW) đang bật.",
+                     "現在 USB RAW 外部収録が待機中です。",
+                     "กำลังเปิด USB ExtRec (cRAW) อยู่",
+                     "USB ExtRec (cRAW) sedang aktif.",
+                     "目前正使用 USB RAW 外錄模式。");
+    }
+
+    zvp_ui_v2_lock_desc_t d;
+    memset(&d, 0, sizeof(d));
+    d.guide1 = ZVP_TR("1. 将当前启用模式恢复原厂 / 关闭（或点下方一键切换）。",
+                      "1. Set active mode back to Stock / OFF (or tap below).",
+                      "1. Tắt chế độ đang bật về gốc (hoặc bấm bên dưới).",
+                      "1. 現在のモードを純正/切に戻す (下のボタン可)。",
+                      "1. ปิดโหมดที่เปิดอยู่กลับเป็นค่าเดิม (หรือกดด้านล่าง)",
+                      "1. Kembalikan mode aktif ke Bawaan / OFF (atau ketuk).",
+                      "1. 將目前模式恢復原廠 / 關閉（或點下方按鈕）。");
+    d.on_action = img_unlock_and_open;
+
+    switch (s_img_lock_target) {
+    case ZVP_IMG_KIND_OPENGATE:
+        d.title = ZVP_TR("无法打开: OpenGate 3:2", "Cannot Open: OpenGate 3:2", "Khong mo duoc: OpenGate 3:2", "開けません: OpenGate 3:2", "เปิดไม่ได้: OpenGate 3:2", "Terkunci: OpenGate 3:2", "無法開啟: OpenGate 3:2");
+        d.why = why;
+        d.guide_hdr = ZVP_TR("解锁并启用 OpenGate 3:2：", "To unlock & use OpenGate 3:2:", "Cách mở khóa OpenGate 3:2:", "OpenGate 3:2 を使うには:", "วิธีปลดล็อก OpenGate 3:2:", "Cara buka OpenGate 3:2:", "解鎖並啟用 OpenGate 3:2：");
+        d.guide2 = ZVP_TR("2. 相机菜单 -> 文件格式设为 XAVC S HD (24p/30p)。", "2. Camera Menu -> File Format: XAVC S HD (24p/30p).", "2. Menu máy ảnh -> File Format: XAVC S HD.", "2. 本体の記録方式を XAVC S HD (24p/30p) に。", "2. เมนูกล้อง -> รูปแบบไฟล์: XAVC S HD (24p/30p)", "2. Menu Kamera -> Format File: XAVC S HD.", "2. 相機選單 -> 檔案格式設為 XAVC S HD。");
+        d.note_red = ZVP_TR("提示: OpenGate 无法与 4K 超采样或高帧率同时使用。", "Note: OpenGate cannot run with Oversampling or High-FPS.", "Lưu ý: OpenGate không chạy chung với Oversampling/High-FPS.", "注意: 超解像や高FPSと同時使用できません。", "หมายเหตุ: OpenGate ใช้ร่วมกับ Oversampling หรือ High-FPS ไม่ได้", "Catatan: OpenGate tidak bisa jalan dengan Oversampling / High-FPS.", "提示: OpenGate 無法與超採樣或高幀率同時使用。");
+        d.action_lbl = ZVP_TR("恢复原厂并打开 OpenGate", "Set Stock & Open OpenGate", "Đặt gốc & mở OpenGate", "純正に戻して OpenGate", "คืนค่าเดิมและเปิด OpenGate", "Reset & Buka OpenGate", "恢復原廠並開啟 OpenGate");
+        break;
+    case ZVP_IMG_KIND_OVERSAMPLE:
+        d.title = ZVP_TR("无法打开: 4K / FHD 超采样", "Cannot Open: 4K / FHD Oversampling", "Khong mo duoc: Oversampling", "開けません: 4K / FHD 超解像", "เปิดไม่ได้: Oversampling", "Terkunci: Oversampling", "無法開啟: 超採樣");
+        d.why = why;
+        d.guide_hdr = ZVP_TR("解锁并启用超采样：", "To unlock & use Oversampling:", "Cách mở khóa Oversampling:", "超解像を使うには:", "วิธีปลดล็อก Oversampling:", "Cara buka Oversampling:", "解鎖並啟用超採樣：");
+        d.guide2 = ZVP_TR("2. 相机菜单设 XAVC S 4K 或 XAVC S HD (24/25/30p)。", "2. Camera Menu -> File Format: XAVC S 4K or HD (24-30p).", "2. Chọn XAVC S 4K hoặc HD (24-30p).", "2. 本体の記録方式を 4K または HD (24-30p) に。", "2. เมนูกล้องตั้ง XAVC S 4K หรือ HD (24-30p)", "2. Pilih XAVC S 4K atau HD (24-30p) di kamera.", "2. 相機選單設 XAVC S 4K 或 HD。");
+        d.note_red = ZVP_TR("提示: 超采样仅适用 24/25p(6K) 与 30p(4.9K)，与高帧率互斥。", "Note: 24/25p=6K & 30p=4.9K only; locked if High-FPS active.", "Lưu ý: Chỉ hỗ trợ 24-30p, khóa khi bật High-FPS.", "注意: 24-30p専用のため高FPSやOpenGateと排他です。", "หมายเหตุ: ใช้เฉพาะ 24-30p ห้ามใช้ร่วมกับ High-FPS", "Catatan: Khusus 24-30p; terkunci saat High-FPS aktif.", "提示: 僅適用 24-30p，與高幀率互斥。");
+        d.action_lbl = ZVP_TR("恢复原厂并打开超采样", "Set Stock & Open Oversampling", "Đặt gốc & mở Oversampling", "純正に戻して超解像へ", "คืนค่าเดิมและเปิด Oversampling", "Reset & Buka Oversampling", "恢復原廠並開啟超採樣");
+        break;
+    case ZVP_IMG_KIND_HIGHFPS:
+        d.title = ZVP_TR("无法打开: FHD 高帧率码率", "Cannot Open: FHD High-FPS Bitrate", "Khong mo duoc: FHD High-FPS", "開けません: FHD 高FPS", "เปิดไม่ได้: FHD High-FPS", "Terkunci: FHD High-FPS", "無法開啟: FHD 高幀率");
+        d.why = why;
+        d.guide_hdr = ZVP_TR("解锁并启用 FHD 高帧率：", "To unlock & use FHD High-FPS:", "Cách mở khóa FHD High-FPS:", "FHD 高FPS を使うには:", "วิธีปลดล็อก FHD High-FPS:", "Cara buka FHD High-FPS:", "解鎖並啟用 FHD 高幀率：");
+        d.guide2 = ZVP_TR("2. 相机菜单设 XAVC S HD 50p/60p 或 100p/120p。", "2. Camera Menu -> File Format: XAVC S HD (50-120p).", "2. Menu máy -> XAVC S HD (50-120p).", "2. 本体メニューを XAVC S HD (50-120p) に。", "2. เมนูกล้องตั้ง XAVC S HD (50-120p)", "2. Pilih XAVC S HD (50-120p) di menu kamera.", "2. 相機選單設 XAVC S HD (50-120p)。");
+        d.note_red = ZVP_TR("提示: 50-120p 无法与 OpenGate 或 6K/4.9K 超采样同开。", "Note: 50-120p cannot run with OpenGate or Oversampling.", "Lưu ý: Không chạy chung OpenGate hay Oversampling.", "注意: OpenGate や超解像と併用できません。", "หมายเหตุ: ใช้ร่วมกับ OpenGate หรือ Oversampling ไม่ได้", "Catatan: Tidak bisa dipakai bersama OpenGate / Oversampling.", "提示: 無法與 OpenGate 或超採樣同時啟用。");
+        d.action_lbl = ZVP_TR("恢复原厂并打开高帧率", "Set Stock & Open High-FPS", "Đặt gốc & mở High-FPS", "純正に戻して高FPSへ", "คืนค่าเดิมและเปิด High-FPS", "Reset & Buka High-FPS", "恢復原廠並開啟高幀率");
+        break;
+    default:
+        d.title = ZVP_TR("无法打开: USB RAW 外录", "Cannot Open: USB ExtRec (cRAW)", "Khong mo duoc: USB ExtRec", "開けません: USB 外部収録", "เปิดไม่ได้: USB ExtRec", "Terkunci: USB ExtRec", "無法開啟: USB 外錄");
+        d.why = why;
+        d.guide_hdr = ZVP_TR("解锁并启用 USB 外录：", "To unlock & use USB ExtRec:", "Cách mở khóa USB ExtRec:", "USB 外部収録を使うには:", "วิธีปลดล็อก USB ExtRec:", "Cara buka USB ExtRec:", "解鎖並啟用 USB 外錄：");
+        d.guide2 = ZVP_TR("2. 拨盘切至录像档，并通过 USB 电脑遥控触发录制。", "2. Switch dial to Movie mode & connect USB PC Remote.", "2. Chuyển sang quay phim & kết nối USB PC.", "2. 動画モードで USB PC リモート接続。", "2. สลับโหมดวิดีโอและต่อ USB PC Remote", "2. Pindah ke mode Video & sambung USB PC.", "2. 切至錄影檔並使用 USB 電腦遙控。");
+        d.note_red = ZVP_TR("提示: 启用 USB 外录时将禁用其他视频分辨率修改。", "Note: USB ExtRec cannot share pipeline with HiRes/High-FPS.", "Lưu ý: Không dùng chung với HiRes/High-FPS.", "注意: 他の解像度パッチと同時使用不可。", "หมายเหตุ: ใช้ร่วมกับแพตช์ความละเอียดอื่นไม่ได้", "Catatan: Tidak bisa digabung dengan mod video lain.", "提示: 無法與其他畫質修改同時啟用。");
+        d.action_lbl = ZVP_TR("恢复原厂并打开外录", "Set Stock & Open ExtRec", "Đặt gốc & mở ExtRec", "純正に戻して外録へ", "คืนค่าเดิมและเปิด ExtRec", "Reset & Buka ExtRec", "恢復原廠並開啟外錄");
+        break;
+    }
+
+    zvp_ui_v2_show_lock_popup(&rt->ui, &d);
+}
+#endif
+
 static void add_main_row(zvp_img_row_kind_t kind, const char *title, const char *sub,
                          bool has_switch, bool has_pill, bool has_chevron)
 {
@@ -1276,6 +1434,12 @@ static void add_main_row(zvp_img_row_kind_t kind, const char *title, const char 
     zvp_ui_v2_make_row(s_img.main_list, title, sub, has_switch, has_pill, has_chevron,
                        true, on_main_row_press, NULL, (void *)(intptr_t)idx,
                        &s_img.main_rows[idx]);
+#if ZVP_FEAT_HIRES || ZVP_FEAT_CRAW
+    if (kind == ZVP_IMG_KIND_OPENGATE || kind == ZVP_IMG_KIND_OVERSAMPLE ||
+        kind == ZVP_IMG_KIND_HIGHFPS || kind == ZVP_IMG_KIND_EXTREC) {
+        s_img.main_rows[idx].on_locked = on_main_row_locked;
+    }
+#endif
 }
 
 static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)

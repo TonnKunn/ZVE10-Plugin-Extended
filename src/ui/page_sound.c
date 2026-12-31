@@ -413,6 +413,83 @@ static void on_snd_sub_cycle(int delta, void *ud)
  * Build
  * ========================================================================== */
 
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP
+static zvp_tool_row_kind_t s_tool_lock_target;
+
+static void tool_unlock_and_open(void *ud)
+{
+    zvp_runtime_t *rt = zvp_runtime_get();
+    (void)ud;
+    if (!rt) return;
+#if ZVP_FEAT_FOCUS_BRACKET
+    if (zvp_fb_is_running(&rt->fb)) (void)zvp_fb_stop(&rt->fb, false, ZVP_FB_ERR_NONE);
+#endif
+#if ZVP_FEAT_FILM_BRACKET
+    if (zvp_fbrk_is_active(&rt->fbrk)) (void)zvp_fbrk_cancel(&rt->fbrk, ZVP_FBRK_ERR_USER_CANCEL);
+#endif
+#if ZVP_FEAT_DOUBLE_EXP
+    if (zvp_dexp_is_active(&rt->dexp)) (void)zvp_dexp_cancel(&rt->dexp, ZVP_DEXP_ERR_CANCELED);
+#endif
+#if ZVP_FEAT_POSE_GUIDE
+    if (zvp_pose_is_active(&rt->pose)) (void)zvp_pose_set_enabled(&rt->pose, false);
+#endif
+    zvp_ui_sync_overlay(&rt->ui);
+    switch (s_tool_lock_target) {
+#if ZVP_FEAT_FOCUS_BRACKET
+    case ZVP_TOOL_KIND_FOCUS_BRACKET: tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_FB_CFG); break;
+#endif
+#if ZVP_FEAT_FILM_BRACKET
+    case ZVP_TOOL_KIND_FILM_BRACKET:  tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_FBRK_CFG); break;
+#endif
+#if ZVP_FEAT_DOUBLE_EXP
+    case ZVP_TOOL_KIND_DOUBLE_EXP:    tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_DEXP_CFG); break;
+#endif
+    default: zvp_ui_refresh(&rt->ui); break;
+    }
+}
+
+static void on_tool_main_locked(void *ud)
+{
+    int idx = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || idx < 0 || idx >= s_tools.main_count) return;
+    s_tools.last_main_focus = s_tools.main_rows[idx].row;
+    s_tool_lock_target = s_tools.main_kinds[idx];
+
+    bool fb_run = false, fbrk_act = false, dx_act = false, pose_act = false;
+#if ZVP_FEAT_FOCUS_BRACKET
+    fb_run = zvp_fb_is_running(&rt->fb);
+#endif
+#if ZVP_FEAT_FILM_BRACKET
+    fbrk_act = zvp_fbrk_is_active(&rt->fbrk);
+#endif
+#if ZVP_FEAT_DOUBLE_EXP
+    dx_act = zvp_dexp_is_active(&rt->dexp);
+#endif
+#if ZVP_FEAT_POSE_GUIDE
+    pose_act = zvp_pose_is_active(&rt->pose);
+#endif
+
+    zvp_ui_v2_lock_desc_t d;
+    memset(&d, 0, sizeof(d));
+    d.title = (s_tool_lock_target == ZVP_TOOL_KIND_FOCUS_BRACKET) ? ZVP_TR("无法打开: 对焦包围", "Cannot Open: Focus Bracket", "Khoa: Focus Bracket", "ロック中: フォーカスブラケット", "ล็อก: คร่อมโฟกัส", "Terkunci: Bracket Fokus", "無法開啟: 對焦包圍")
+            : (s_tool_lock_target == ZVP_TOOL_KIND_FILM_BRACKET)  ? ZVP_TR("无法打开: 胶片包围", "Cannot Open: Film Bracket", "Khoa: Film Bracket", "ロック中: フィルムブラケット", "ล็อก: คร่อมฟิล์ม", "Terkunci: Bracket Film", "無法開啟: 膠片包圍")
+                                                                  : ZVP_TR("无法打开: 双重曝光", "Cannot Open: Double Exposure", "Khoa: Double Exposure", "ロック中: 多重露光", "ล็อก: ภาพซ้อน", "Terkunci: Eksposur Ganda", "無法開啟: 雙重曝光");
+    d.why = pose_act ? ZVP_TR("姿势引导叠加层当前处于开启状态。", "Pose Guide overlay is currently active.", "Pose Guide dang bat.", "ポーズガイドが有効です。", "ไกด์ท่าโพสกำลังทำงานอยู่", "Panduan Pose sedang aktif.", "姿勢引導目前處於開啟狀態。")
+          : dx_act   ? ZVP_TR("双重曝光模式当前已武装开启。", "Double Exposure is currently armed.", "Phơi kép đang bật.", "多重露光が待機中です。", "ภาพซ้อนกำลังทำงานอยู่", "Eksposur Ganda sedang aktif.", "雙重曝光目前已武裝開啟。")
+          : fbrk_act ? ZVP_TR("胶片模拟包围当前已武装开启。", "Film Bracket is currently armed.", "Film Bracket đang bật.", "フィルムブラケットが待機中です。", "คร่อมฟิล์มกำลังทำงานอยู่", "Bracket Film sedang aktif.", "膠片包圍目前已武裝開啟。")
+          : fb_run   ? ZVP_TR("对焦包围连拍正在执行中。", "Focus Bracket sequence is currently running.", "Focus Bracket đang chạy.", "フォーカスブラケットが実行中です。", "ถ่ายคร่อมโฟกัสกำลังทำงานอยู่", "Bracket Fokus sedang berjalan.", "對焦包圍正在執行中。")
+                     : ZVP_TR("另一个互斥拍摄工具处于激活状态。", "Another shooting tool is currently active.", "Công cụ khác đang bật.", "別ツールが動作中です。", "มีเครื่องมืออื่นกำลังทำงาน", "Alat lain sedang aktif.", "另一個互斥工具啟用中。");
+    d.guide_hdr = ZVP_TR("解锁步骤：", "How to unlock:", "Cách mở khóa:", "解除方法:", "วิธีปลดล็อก:", "Cara buka kunci:", "解鎖步驟：");
+    d.guide1 = ZVP_TR("1. 关闭或退出正在运行的工具（或点下方按钮）。", "1. Stop or disarm the active tool (or tap below).", "1. Tắt công cụ đang bật (hoặc bấm dưới).", "1. 動作中のツールを停止 (または下のボタン)。", "1. ปิดเครื่องมือที่ทำงานอยู่ (หรือกดด้านล่าง)", "1. Matikan alat yang sedang aktif (atau ketuk di bawah).", "1. 關閉正在執行的工具（或點下方按鈕）。");
+    d.guide2 = ZVP_TR("2. 确保相机处于单张 / 拍照待机状态。", "2. Ensure camera is ready in Photo / Still mode.", "2. Đảm bảo máy ở chế độ chụp ảnh.", "2. 静止画撮影スタンバイ状態で開始してください。", "2. ตั้งกล้องพร้อมถ่ายภาพนิ่ง", "2. Pastikan kamera siap di mode Foto.", "2. 確保相機處於拍照待機狀態。");
+    d.note_red = ZVP_TR("提示: 为避免快门/缓冲冲突，工具不可并行开启。", "Note: Still tools cannot run simultaneously.", "Lưu ý: Không thể chạy song song.", "注意: 競合防止のため同時使用できません。", "หมายเหตุ: เครื่องมือไม่สามารถทำงานพร้อมกันได้", "Catatan: Alat foto tidak bisa dijalankan bersamaan.", "提示: 拍攝工具不可同時並行啟用。");
+    d.action_lbl = ZVP_TR("停止冲突工具并打开", "Stop Active Tool & Open", "Tắt & mở công cụ này", "競合を停止して開く", "ปิดตัวเดิมและเปิด", "Hentikan & Buka", "停止衝突工具並開啟");
+    d.on_action = tool_unlock_and_open;
+    zvp_ui_v2_show_lock_popup(&rt->ui, &d);
+}
+#endif
+
 static void add_tool_row(zvp_tool_row_kind_t kind, const char *title, const char *sub,
                          bool has_switch, bool has_pill, bool has_chevron)
 {
@@ -422,6 +499,12 @@ static void add_tool_row(zvp_tool_row_kind_t kind, const char *title, const char
     zvp_ui_v2_make_row(s_tools.main_list, title, sub, has_switch, has_pill, has_chevron,
                        true, on_tool_main_press, NULL, (void *)(intptr_t)idx,
                        &s_tools.main_rows[idx]);
+#if ZVP_FEAT_FOCUS_BRACKET || ZVP_FEAT_FILM_BRACKET || ZVP_FEAT_DOUBLE_EXP
+    if (kind == ZVP_TOOL_KIND_FOCUS_BRACKET || kind == ZVP_TOOL_KIND_FILM_BRACKET ||
+        kind == ZVP_TOOL_KIND_DOUBLE_EXP) {
+        s_tools.main_rows[idx].on_locked = on_tool_main_locked;
+    }
+#endif
 }
 
 static void tools_build(zvp_ui_t *ui, lv_obj_t *page)

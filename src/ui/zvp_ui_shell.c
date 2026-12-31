@@ -745,6 +745,9 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
                 }
             }
             if (ui->built) {
+                if (!show_menu || ui->workbench_mode) {
+                    zvp_ui_v2_hide_lock_popup(ui);
+                }
                 if (ui->m1_shell) {
                     zvp_ui_set_hidden_if_changed(ui->m1_shell, (!show_menu || ui->workbench_mode));
                 }
@@ -1001,6 +1004,10 @@ bool zvp_ui_handle_nav_key(zvp_ui_t *ui, uint32_t act_mask)
 #endif
     if (!rt->input.menu_visible) {
         return false;
+    }
+
+    if (zvp_ui_v2_lock_popup_is_open()) {
+        return zvp_ui_v2_lock_popup_on_key(ui, act_mask);
     }
 
     const zvp_ui_page_ops_t *cur_ops = (ui->active_page < ZVP_PAGE_COUNT)

@@ -714,6 +714,40 @@ static void build_drawer_row(lv_obj_t *drawer, uint32_t count,
 }
 #endif /* ZVP_FEAT_COLOR_CAL */
 
+#if ZVP_FEAT_POSE_GUIDE
+static void pose_unlock_dexp_and_open(void *ud)
+{
+    zvp_runtime_t *rt = zvp_runtime_get();
+    (void)ud;
+    if (!rt) return;
+#if ZVP_FEAT_DOUBLE_EXP
+    if (zvp_dexp_is_active(&rt->dexp)) {
+        (void)zvp_dexp_cancel(&rt->dexp, ZVP_DEXP_ERR_CANCELED);
+    }
+#endif
+    display_enter_mode(&rt->ui, ZVP_DISP_MODE_POSE_SUB);
+}
+
+static void on_pose_row_locked(void *ud)
+{
+    zvp_runtime_t *rt = zvp_runtime_get();
+    (void)ud;
+    if (!rt) return;
+    s_disp.last_list_focus = s_disp.rows[ZVP_DISP_ROW_POSE].row;
+    zvp_ui_v2_lock_desc_t d;
+    memset(&d, 0, sizeof(d));
+    d.title = ZVP_TR("无法打开: 姿势引导", "Cannot Open: Pose Guide", "Khong mo duoc: Pose Guide", "開けません: ポーズガイド", "เปิดไม่ได้: ไกด์ท่าโพส", "Terkunci: Panduan Pose", "無法開啟: 姿勢引導");
+    d.why = ZVP_TR("双重曝光当前正使用全屏叠影图层。", "Double Exposure is currently using the full-screen overlay.", "Phơi kép đang dùng lớp phủ toàn màn hình.", "多重露光がオーバーレイを使用中です。", "ภาพซ้อนกำลังใช้เลเยอร์เต็มหน้าจออยู่", "Eksposur Ganda sedang memakai overlay.", "雙重曝光目前正使用全螢幕疊影圖層。");
+    d.guide_hdr = ZVP_TR("解锁并启用姿势引导：", "To unlock & use Pose Guide:", "Cách mở khóa:", "解除方法:", "วิธีปลดล็อก:", "Cara buka kunci:", "解鎖並啟用姿勢引導：");
+    d.guide1 = ZVP_TR("1. 退出双重曝光武装状态（或点下方按钮）。", "1. Disarm Double Exposure (or tap below).", "1. Tắt Phơi kép (hoặc bấm dưới).", "1. 多重露光を解除 (または下のボタン)。", "1. ปิดภาพซ้อนก่อน (หรือกดด้านล่าง)", "1. Nonaktifkan Eksposur Ganda (atau ketuk).", "1. 退出雙重曝光武裝（或點下方按鈕）。");
+    d.guide2 = ZVP_TR("2. 从 Tools -> Double Exposure 或下方即可切换。", "2. Switch back from Tools anytime when ready.", "2. Bật lại ở Tools khi cần.", "2. 必要に応じて Tools から再設定できます。", "2. เปิดกลับที่ Tools ได้ทุกเมื่อ", "2. Bisa dibuka lagi di Tools kapan saja.", "2. 可隨時於 Tools 重新切換。");
+    d.note_red = ZVP_TR("提示: 姿势引导与双重曝光共享全屏叠影层，不可同时开。", "Note: Pose Guide & Double Exposure share one overlay layer.", "Lưu ý: Dùng chung lớp phủ nên không bật cùng lúc.", "注意: 全画面レイヤー共有のため併用できません。", "หมายเหตุ: ใช้เลเยอร์ทับซ้อนร่วมกัน จึงเปิดพร้อมกันไม่ได้", "Catatan: Berbagi layar overlay yang sama.", "提示: 姿勢引導與雙重曝光共用全螢幕疊影層。");
+    d.action_lbl = ZVP_TR("退出双重曝光并打开", "Disarm Double Exp & Open", "Tắt Phơi kép & mở", "多重露光を解除して開く", "ปิดภาพซ้อนและเปิด", "Matikan Eksposur & Buka", "退出雙重曝光並開啟");
+    d.on_action = pose_unlock_dexp_and_open;
+    zvp_ui_v2_show_lock_popup(&rt->ui, &d);
+}
+#endif
+
 static void display_build(zvp_ui_t *ui, lv_obj_t *page)
 {
     (void)ui;
@@ -759,6 +793,7 @@ static void display_build(zvp_ui_t *ui, lv_obj_t *page)
         false, true, true, has_scroll,
         on_disp_row_press, NULL, (void *)(uintptr_t)ZVP_DISP_ROW_POSE,
         &s_disp.rows[ZVP_DISP_ROW_POSE]);
+    s_disp.rows[ZVP_DISP_ROW_POSE].on_locked = on_pose_row_locked;
 #endif
 
 #if ZVP_FEAT_PALETTE
