@@ -326,6 +326,7 @@ void zvp_ui_build(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
     zvp_ui_overlay_rack_build(ui, ui->scr);
+    zvp_ui_overlay_abz_build(ui, ui->scr);
 #endif
     zvp_ui_overlay_status_build(ui, ui->scr);
 
@@ -409,6 +410,9 @@ void zvp_ui_refresh(zvp_ui_t *ui)
         }
         if (rt->rack_hud_visible) {
             zvp_ui_overlay_rack_refresh(ui, rt);
+        }
+        if (rt->abz_hud_visible) {
+            zvp_ui_overlay_abz_refresh(ui, rt);
         }
 #else
         if (rt->temp_display_enabled) {
@@ -594,11 +598,13 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
     bool show_rack = (!show_menu && !show_drawer && !pb_open && !show_pose && rt->rack_hud_visible);
+    bool show_abz  = (!show_menu && !show_drawer && !pb_open && !show_pose && !show_rack && rt->abz_hud_visible);
     bool show_zfocus = (!show_menu && !show_drawer && !pb_open &&
                         (rt->zoom_focus_hud_until_ms != 0u ||
                          (!show_rack && (rt->rack_running || rt->rack_msg_until_ms != 0u))));
 #else
     bool show_rack = false;
+    bool show_abz  = false;
     bool show_zfocus = false;
 #endif
     bool show_status = show_temp || show_awbl || show_zfocus;
@@ -618,14 +624,14 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_LUT
     bool show_lut_badge = (!show_menu && !show_drawer && !pb_open && !show_pal && !show_dial &&
-                           !show_rack && rt->lut.active_sel > 0u && rt->lut.active_sel < rt->lut.num_slots);
+                           !show_rack && !show_abz && rt->lut.active_sel > 0u && rt->lut.active_sel < rt->lut.num_slots);
 #else
     bool show_lut_badge = false;
 #endif
 
     bool need_overlay = show_menu || show_drawer || show_mini || show_pal || show_pal_picker ||
                         show_aspect || show_toast || show_pb_focus || show_fb_hud || show_fbrk_hud ||
-                        show_dexp_hud || show_dexp_ghost || show_pose || show_rack || show_status ||
+                        show_dexp_hud || show_dexp_ghost || show_pose || show_rack || show_abz || show_status ||
                         show_lut_badge;
     static bool s_was_overlay = false;
 
@@ -637,7 +643,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
             if (rt->lvgl.initialized && !ui->built) {
                 if (show_menu || show_drawer || show_mini || show_pal ||
                     show_aspect || show_toast || show_fb_hud || show_fbrk_hud ||
-                    show_dexp_hud || show_dexp_ghost || show_pose || show_rack || show_status ||
+                    show_dexp_hud || show_dexp_ghost || show_pose || show_rack || show_abz || show_status ||
                     show_lut_badge) {
                     zvp_ui_build(ui);
 #if ZVP_FEAT_PB_FOCUS
@@ -667,6 +673,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
                 zvp_ui_overlay_rack_sync(ui, show_rack);
+                zvp_ui_overlay_abz_sync(ui, show_abz);
 #endif
                 zvp_ui_overlay_status_sync(ui, show_status, rt);
 #if ZVP_FEAT_LUT
@@ -686,6 +693,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
                 zvp_ui_overlay_rack_sync(ui, show_rack);
+                zvp_ui_overlay_abz_sync(ui, show_abz);
 #endif
                 zvp_ui_overlay_status_sync(ui, show_status, rt);
 #if ZVP_FEAT_LUT
@@ -716,7 +724,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
                                   show_fb_hud ? ZVP_FB_HUD_H
                                               : (show_dexp_hud ? ZVP_DEXP_HUD_H : ZVP_FBRK_HUD_H));
 #if ZVP_FEAT_ZOOM_LEVER
-        zvp_input_set_extra_float(&rt->input, 3u, show_rack,
+        zvp_input_set_extra_float(&rt->input, 3u, show_rack || show_abz,
                                   ZVP_RACK_HUD_X, ZVP_RACK_HUD_Y,
                                   ZVP_RACK_HUD_W, ZVP_RACK_HUD_H);
 #else
@@ -755,7 +763,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
                                   ZVP_FB_HUD_X, ZVP_FB_HUD_Y,
                                   ZVP_FB_HUD_W, ZVP_FB_HUD_H);
 #if ZVP_FEAT_ZOOM_LEVER
-        zvp_input_set_extra_float(&rt->input, 3u, show_rack,
+        zvp_input_set_extra_float(&rt->input, 3u, show_rack || show_abz,
                                   ZVP_RACK_HUD_X, ZVP_RACK_HUD_Y,
                                   ZVP_RACK_HUD_W, ZVP_RACK_HUD_H);
 #else
@@ -795,6 +803,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
             zvp_ui_overlay_rack_sync(ui, false);
+            zvp_ui_overlay_abz_sync(ui, false);
 #endif
             zvp_ui_overlay_status_sync(ui, false, rt);
 #if ZVP_FEAT_LUT
@@ -811,6 +820,7 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
             zvp_ui_overlay_rack_sync(ui, false);
+            zvp_ui_overlay_abz_sync(ui, false);
 #endif
             zvp_ui_overlay_status_sync(ui, false, rt);
 #if ZVP_FEAT_LUT

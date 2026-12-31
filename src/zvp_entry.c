@@ -791,7 +791,8 @@ void zvp_runtime_save_prefs(void)
     cfg.zoom_bk_written_mask = (uint8_t)(g_rt.zoom_bk.written_mask & ((1u << ZVP_ZOOM_VSLOT_COUNT) - 1u));
     memcpy(cfg.zoom_bk_v2_orig, g_rt.zoom_bk.orig, sizeof(cfg.zoom_bk_v2_orig));
     cfg.zoom_bk_v2_reserved[0] = (uint8_t)((zvp_input_clamp_zoom_focus_speed(g_rt.rack_speed) + 1u) & 7u);
-    cfg.zoom_bk_v2_reserved[1] = 0u;
+    cfg.zoom_bk_v2_reserved[1] = (uint8_t)((g_rt.abz_mode & 3u) |
+                                 (((zvp_input_clamp_zoom_focus_speed(g_rt.abz_speed) + 1u) & 7u) << 2));
 #endif
 #if ZVP_FEAT_HIRES
     cfg.hires_mode = (uint8_t)(g_rt.hires_photo_suspended ? g_rt.hires_suspended_mode
@@ -799,7 +800,9 @@ void zvp_runtime_save_prefs(void)
     cfg.opengate_mode = (uint8_t)(g_rt.hires_photo_suspended ? g_rt.og_suspended_mode
                                                              : g_rt.opengate.mode);
     cfg.hires_reserved[0] = g_rt.hires_trial_armed ? ZVP_HIRES_TRIAL_FLAG_PENDING : 0u;
-    cfg.hires_reserved[1] = g_rt.hires.hd60_100m ? 1u : 0u;
+    cfg.hires_reserved[1] = (g_rt.hires.hd60_rate <= 3u) ? g_rt.hires.hd60_rate
+                                                         : (g_rt.hires.hd60_100m ? 1u : 0u);
+    cfg.hires_reserved[2] = (g_rt.hires.hd120_rate <= 2u) ? g_rt.hires.hd120_rate : 0u;
 #endif
 #if ZVP_FEAT_SAFETY_SHUTTER
     cfg.safety_preset = (uint8_t)g_rt.safety.preset;
@@ -896,6 +899,37 @@ void zvp_runtime_clear_hires_trial(const char *reason)
     g_rt.hires_trial_armed_ms = 0u;
     zvp_runtime_save_prefs();
     zvp_logf("[hires] trial guard cleared (%s)", reason ? reason : "?");
+}
+
+void zvp_runtime_suspend_hires_on_power(void)
+{
+#if !defined(ZVP_HOST_TEST)
+    if (!g_rt.plugin_active || !g_rt.boot_evaluated) {
+        return;
+    }
+    if (!zvp_hires_is_photo_sensitive((uint8_t)g_rt.hires.mode,
+                                      (uint8_t)g_rt.opengate.mode)) {
+        return;
+    }
+    zvp_hires_mode_t prev_hr = g_rt.hires.mode;
+    zvp_opengate_mode_t prev_og = g_rt.opengate.mode;
+    int orc = zvp_opengate_set_mode(&g_rt.opengate, ZVP_OPENGATE_MODE_OFF);
+    int hrc = zvp_hires_set_mode(&g_rt.hires, ZVP_HIRES_MODE_OFF);
+    if (!zvp_hal_is_movie_recording()) {
+        (void)zvp_bridge_restore_movie_rec_snapshot();
+    }
+    g_rt.hires_photo_suspended = true;
+    g_rt.hires_suspended_mode = prev_hr;
+    g_rt.og_suspended_mode = prev_og;
+    g_rt.hires_movie_ready_since_ms = 0u;
+    g_rt.hires_photo_seen_streak = 0u;
+    if (g_rt.hires.hd60_rate == 0u && g_rt.hires.hd120_rate == 0u) {
+        g_rt.hires_trial_armed = false;
+        g_rt.hires_trial_armed_ms = 0u;
+    }
+    zvp_logf("[hires] power quiesce -> hardware restored (hr_rc=%d og_rc=%d saved hires=%u og=%u)",
+             hrc, orc, (unsigned)prev_hr, (unsigned)prev_og);
+#endif
 }
 #endif
 
@@ -1552,6 +1586,18 @@ static void load_prefs_and_apply(void)
             cfg.zoom_bk_v2_reserved[0] >= 1u && cfg.zoom_bk_v2_reserved[0] <= 5u) {
             g_rt.rack_speed = (uint8_t)(cfg.zoom_bk_v2_reserved[0] - 1u);
         }
+        if (cfg.version >= ZVP_ZOOM_BK_PREFS_V2_VERSION &&
+            cfg.zoom_bk_v2_magic == ZVP_ZOOM_BK_V2_MAGIC &&
+            cfg.zoom_bk_v2_reserved[1] != 0u) {
+            uint8_t abz_m = (uint8_t)(cfg.zoom_bk_v2_reserved[1] & 3u);
+            uint8_t abz_s = (uint8_t)((cfg.zoom_bk_v2_reserved[1] >> 2) & 7u);
+            if (abz_m <= 2u) {
+                g_rt.abz_mode = abz_m;
+            }
+            if (abz_s >= 1u && abz_s <= 5u) {
+                g_rt.abz_speed = (uint8_t)(abz_s - 1u);
+            }
+        }
         zvp_input_set_zoom_map(&g_rt.input, wf, tf);
     }
 #endif
@@ -1561,29 +1607,34 @@ static void load_prefs_and_apply(void)
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
         g_rt.hires.hd60_100m = false;
-        zvp_logf("[hires] boot recovery: keep hires/opengate OFF (prefs mode=%u og=%u hd60=%u ignored)",
+        g_rt.hires.hd60_rate = 0u;
+        g_rt.hires.hd120_rate = 0u;
+        zvp_logf("[hires] boot recovery: keep hires/opengate OFF (prefs mode=%u og=%u hd60=%u hd120=%u ignored)",
                  (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode,
-                 (unsigned)cfg.hires_reserved[1]);
+                 (unsigned)cfg.hires_reserved[1], (unsigned)cfg.hires_reserved[2]);
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7 &&
                (zvp_hires_trial_should_downgrade(cfg.hires_reserved[0],
                                                  cfg.hires_mode,
                                                  cfg.opengate_mode) ||
                 (cfg.hires_reserved[0] == ZVP_HIRES_TRIAL_FLAG_PENDING &&
-                 cfg.hires_reserved[1] != 0u))) {
+                 (cfg.hires_reserved[1] != 0u || cfg.hires_reserved[2] != 0u)))) {
         /* Issue #47：上次启用高采/OpenGate 试运行期内发生硬复位，本次自动降级为 OFF 避免开机自循环 */
         g_rt.hires_trial_armed = false;
         g_rt.hires_trial_armed_ms = 0u;
         g_rt.hires.mode = ZVP_HIRES_MODE_OFF;
         g_rt.hires.hd60_100m = false;
+        g_rt.hires.hd60_rate = 0u;
+        g_rt.hires.hd120_rate = 0u;
         g_rt.opengate.mode = ZVP_OPENGATE_MODE_OFF;
-        zvp_logf("[hires] trial guard tripped: previous reset under hires=%u og=%u hd60=%u -> downgraded to OFF",
+        zvp_logf("[hires] trial guard tripped: previous reset under hires=%u og=%u hd60=%u hd120=%u -> downgraded to OFF",
                  (unsigned)cfg.hires_mode, (unsigned)cfg.opengate_mode,
-                 (unsigned)cfg.hires_reserved[1]);
+                 (unsigned)cfg.hires_reserved[1], (unsigned)cfg.hires_reserved[2]);
         need_resave_prefs = true;
     } else if (cfg.version >= ZVP_PREFS_VERSION_V7) {
         bool want_hires = (cfg.hires_mode > (uint8_t)ZVP_HIRES_MODE_OFF &&
                            cfg.hires_mode < (uint8_t)ZVP_HIRES_MODE_COUNT);
-        bool want_hd60 = (cfg.hires_reserved[1] == 1u);
+        uint8_t want_hd60 = (cfg.hires_reserved[1] <= 3u) ? cfg.hires_reserved[1] : 0u;
+        uint8_t want_hd120 = (cfg.hires_reserved[2] <= 2u) ? cfg.hires_reserved[2] : 0u;
         zvp_opengate_mode_t og_mode = zvp_opengate_sanitize_mode(cfg.opengate_mode);
         bool want_og = (og_mode != ZVP_OPENGATE_MODE_OFF);
         bool og_restore_blocked = false;
@@ -1622,7 +1673,7 @@ static void load_prefs_and_apply(void)
                 og_restore_blocked = true;
             }
         }
-        if (want_hires || want_og || want_hd60) {
+        if (want_hires || want_og || want_hd60 != 0u || want_hd120 != 0u) {
             /* 写入硬件位点前先将试运行标志 fsync 落盘，防止硬复位进入死循环 (Issue #47) */
             g_rt.hires_trial_armed = true;
             g_rt.hires_trial_armed_ms = 0u;
@@ -1637,10 +1688,15 @@ static void load_prefs_and_apply(void)
             zvp_logf("[hires] restore prefs -> mode=%u rc=%d msg=%s",
                      (unsigned)cfg.hires_mode, hrc, g_rt.hires.status_msg);
         }
-        if (want_hd60) {
-            int hdrc = zvp_hires_set_hd60_100m(&g_rt.hires, true);
-            zvp_logf("[hires] restore prefs -> hd60_100m=1 rc=%d msg=%s",
-                     hdrc, g_rt.hires.status_msg);
+        if (want_hd60 != 0u) {
+            int hdrc = zvp_hires_set_hd60_tier(&g_rt.hires, want_hd60);
+            zvp_logf("[hires] restore prefs -> hd60_rate=%u rc=%d msg=%s",
+                     (unsigned)want_hd60, hdrc, g_rt.hires.status_msg);
+        }
+        if (want_hd120 != 0u) {
+            int h120rc = zvp_hires_set_hd120_tier(&g_rt.hires, want_hd120);
+            zvp_logf("[hires] restore prefs -> hd120_rate=%u rc=%d msg=%s",
+                     (unsigned)want_hd120, h120rc, g_rt.hires.status_msg);
         }
         if (want_og) {
             int ogrc = zvp_opengate_set_mode(&g_rt.opengate, og_mode);
@@ -3202,6 +3258,7 @@ void zvp_runtime_ui_frame_tick(void)
                          (__atomic_load_n(&g_rt.input.zoom_focus_near_held, __ATOMIC_ACQUIRE) != 0u) ||
                          (g_rt.zoom_focus_pending_dir != 0u) ||
                          g_rt.rack_running ||
+                         g_rt.abz_running ||
 #endif
                          g_rt.input.c1_is_down || g_rt.input.fn_is_down;
         for (unsigned i = 0; i < ZVP_INPUT_MAX_EXTRA_FLOATS && !want_60hz; ++i) {
@@ -5019,6 +5076,10 @@ static void notify_power_suspend_state(bool entering)
         return;
     }
     if (entering) {
+        /* 休眠/关机前立即恢复 OpenGate / 4:2:2 传感器与 IMOLA 位点，防止浅休眠/唤醒后 Movie Mode 花屏闪烁 */
+#if ZVP_FEAT_HIRES
+        zvp_runtime_suspend_hires_on_power();
+#endif
 #if ZVP_FEAT_LUT
         /* 休眠/关机前立即把色彩 SHM 切到 BYPASS 并归还原厂 EC 目录，避免 RTOS 色彩 thunk 在管线拆除窗口继续改写参数 (#192) */
         zvp_lut_power_quiesce(&g_rt.lut);

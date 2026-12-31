@@ -352,6 +352,10 @@ void zvp_ui_rack_fmt_dist(int32_t fd, bool valid, char *buf, size_t cap);
 void zvp_ui_overlay_rack_build(zvp_ui_t *ui, lv_obj_t *scr);
 void zvp_ui_overlay_rack_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt);
 void zvp_ui_overlay_rack_sync(zvp_ui_t *ui, bool show_rack);
+void zvp_ui_abz_fmt_mag(int32_t mag_x100, bool valid, char *buf, size_t cap);
+void zvp_ui_overlay_abz_build(zvp_ui_t *ui, lv_obj_t *scr);
+void zvp_ui_overlay_abz_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt);
+void zvp_ui_overlay_abz_sync(zvp_ui_t *ui, bool show_abz);
 #endif
 
 /* 右上角温度浮窗（机身/电池）及左下角滤镜名浮窗，极简无边框按需重绘 */

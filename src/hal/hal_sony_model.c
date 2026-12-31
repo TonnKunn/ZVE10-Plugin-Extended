@@ -74,6 +74,7 @@ static struct {
     zvp_fn_tree_get_inst_t          tree_inst;
     zvp_fn_tree_is_mr_t             tree_is_mr;
     zvp_fn_tree_still_rec_t         tree_still_rec;
+    zvp_fn_tree_still_rec_t         tree_movie_id;
 } s_sony_syms;
 
 static void sony_ensure_extra_syms(void)
@@ -96,6 +97,8 @@ static void sony_ensure_extra_syms(void)
         "_ZN17CmnModelAndTreeId8isModeMREv", "/usr/lib/viewUnified2.so");
     s_sony_syms.tree_still_rec = (zvp_fn_tree_still_rec_t)zvp_hal_find_sym(
         "_ZN17CmnModelAndTreeId25getCurrentStillRecModelIdEv", "/usr/lib/viewUnified2.so");
+    s_sony_syms.tree_movie_id = (zvp_fn_tree_still_rec_t)zvp_hal_find_sym(
+        "_ZN17CmnModelAndTreeId22getCurrentMovieModelIdEv", "/usr/lib/viewUnified2.so");
     zvp_logf("[fb] syms: view_exec=%p mgr_exec=%p plist_add=%p pb=%p",
              (void *)s_sony_syms.req_model_exec,
              (void *)s_sony_syms.viewmgr_req_exec,
@@ -649,6 +652,26 @@ int zvp_hal_still_rec_model_id(void)
         }
     }
     return 0x0F;
+#endif
+}
+
+int zvp_hal_movie_model_id(void)
+{
+#if defined(ZVP_HOST_TEST)
+    return 0x10;
+#else
+    (void)zvp_hal_sony_ensure_syms();
+    sony_ensure_extra_syms();
+    if (s_sony_syms.tree_inst && s_sony_syms.tree_movie_id) {
+        void *ti = s_sony_syms.tree_inst();
+        if (ti && (uintptr_t)ti >= 0x10000u) {
+            int mid = s_sony_syms.tree_movie_id(ti);
+            if (mid > 0) {
+                return mid;
+            }
+        }
+    }
+    return 0x0B;
 #endif
 }
 

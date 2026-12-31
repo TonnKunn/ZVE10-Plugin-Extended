@@ -143,6 +143,13 @@ bool zvp_bridge_read_lens_focus_state(uint32_t *out_focal_x10,
                                       bool *out_mf_bar_valid,
                                       int32_t *out_mf_bar_val);
 int zvp_bridge_focus_drive_step(bool near_to_far, int drive_speed, int *out_native_rc);
+bool zvp_bridge_read_zoom_state(bool *out_mode_valid,
+                                uint8_t *out_mode,
+                                bool *out_mag_valid,
+                                int32_t *out_mag_x100,
+                                bool *out_dgtl_area);
+int zvp_bridge_set_zoom_range_mode(uint8_t range_mode);
+int zvp_bridge_zoom_drive_step(uint8_t dir, int drive_speed, int *out_native_rc);
 #endif
 #if ZVP_FEAT_ZOOM_LEVER
 typedef struct zvp_runtime zvp_runtime_t;
@@ -150,6 +157,11 @@ void zvp_rack_set_point(zvp_runtime_t *rt, bool is_b);
 void zvp_rack_trigger_pull(zvp_runtime_t *rt, uint8_t target);
 void zvp_rack_stop(zvp_runtime_t *rt, uint8_t reason_state);
 void zvp_rack_cycle_speed(zvp_runtime_t *rt);
+void zvp_abz_set_point(zvp_runtime_t *rt, bool is_b);
+void zvp_abz_trigger_pull(zvp_runtime_t *rt, uint8_t target);
+void zvp_abz_stop(zvp_runtime_t *rt, uint8_t reason_state);
+void zvp_abz_cycle_speed(zvp_runtime_t *rt);
+void zvp_abz_cycle_mode(zvp_runtime_t *rt);
 #endif
 #if ZVP_FEAT_FILM_BRACKET
 int zvp_bridge_init_fbracket_ops(zvp_fbrk_platform_ops_t *out_ops);
@@ -695,6 +707,37 @@ typedef struct zvp_runtime {
     uint64_t rack_last_drive_ms;
     uint64_t rack_last_poll_ms;
     uint64_t rack_msg_until_ms;
+    /* A-B 可编程自动变焦状态（仅 worker/UI 主线程读写） */
+    bool     abz_hud_visible;
+    bool     abz_a_valid;
+    bool     abz_b_valid;
+    int32_t  abz_a_mag;        /* magnification * 100 (e.g. 100 = 1.0x, 200 = 2.0x) */
+    int32_t  abz_b_mag;
+    bool     abz_running;
+    uint8_t  abz_target;       /* 0=无, 1=拉向 A, 2=拉向 B */
+    uint8_t  abz_last_target;  /* 最近一次变焦目标 (1=A, 2=B) */
+    uint8_t  abz_last_dir;     /* 0=无, 1=Tele(+), 2=Wide(-) */
+    uint8_t  abz_speed;        /* 0..4 (Slowest..Fastest) */
+    uint8_t  abz_mode;         /* 0=Optical, 1=ClearImage, 2=Digital */
+    uint8_t  abz_state;        /* 0=idle, 1=running, 2=done, 3=opt_na, 4=no_zoom, 5=limit, 6=err, 7=need_ab */
+    int      abz_err;
+    bool     abz_dir_inverted; /* 运行期自校验若 Tele/Wide 方向反转则自动翻转并停机纠偏 */
+    uint8_t  abz_opp_cnt;
+    uint8_t  abz_stall_cnt;
+    uint32_t abz_steps;
+    int32_t  abz_start_mag;
+    int32_t  abz_last_mag;
+    int32_t  abz_live_mag;
+    uint8_t  abz_live_mode;
+    bool     abz_live_mag_valid;
+    bool     abz_live_dgtl_area;
+    bool     abz_live_mode_valid;
+    bool     abz_post_pending;
+    uint64_t abz_start_ms;
+    uint64_t abz_last_move_ms;
+    uint64_t abz_last_drive_ms;
+    uint64_t abz_last_poll_ms;
+    uint64_t abz_msg_until_ms;
 #endif
     zvp_zoom_bk_state_t zoom_bk;
     zvp_native_bridge_t bridge;
@@ -721,6 +764,7 @@ void zvp_runtime_reset_prefs(void);
 #if ZVP_FEAT_HIRES
 void zvp_runtime_arm_hires_trial(uint64_t now_ms);
 void zvp_runtime_clear_hires_trial(const char *reason);
+void zvp_runtime_suspend_hires_on_power(void);
 #endif
 int  zvp_runtime_full_reset_cb(void *user_data);
 int  zvp_runtime_sync_zoom_backup(void);

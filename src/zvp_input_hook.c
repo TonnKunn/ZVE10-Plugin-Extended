@@ -463,6 +463,63 @@ int zvp_rack_eval_step(int32_t target_fd,
     return 0;
 }
 
+int zvp_abz_drive_speed(uint8_t speed)
+{
+    /* Sony CmnViewModelWrpCameraZoom speed table @ 0x49d920 maps UI steps to 8..15 */
+    static const int k_abz_spd[5] = { 8, 9, 11, 13, 15 };
+    return k_abz_spd[zvp_input_clamp_zoom_focus_speed(speed)];
+}
+
+int zvp_abz_eval_step(int32_t target_mag_x100,
+                      int32_t cur_mag_x100,
+                      int32_t start_mag_x100,
+                      uint8_t base_speed,
+                      uint8_t *out_dir,
+                      int *out_drv_spd)
+{
+    if (target_mag_x100 < 100 || cur_mag_x100 < 100) {
+        return -1;
+    }
+    int32_t diff = target_mag_x100 - cur_mag_x100;
+    int32_t adiff = (diff < 0) ? -diff : diff;
+    int32_t tol = target_mag_x100 / 50;
+    if (tol < 2) tol = 2;
+    if (tol > 8) tol = 8;
+
+    bool moving_tele = (start_mag_x100 >= 100)
+                           ? (target_mag_x100 >= start_mag_x100)
+                           : (target_mag_x100 >= cur_mag_x100);
+    if (moving_tele) {
+        if (cur_mag_x100 >= target_mag_x100 - tol) {
+            return 1;
+        }
+    } else {
+        if (cur_mag_x100 <= target_mag_x100 + tol) {
+            return 1;
+        }
+    }
+
+    int spd = zvp_abz_drive_speed(base_speed);
+    if (adiff <= 15 && spd > 8) {
+        spd = 8; /* 近距离减速防冲过头 */
+    }
+    if (out_dir) *out_dir = (target_mag_x100 > cur_mag_x100) ? 1u : 2u;
+    if (out_drv_spd) *out_drv_spd = spd;
+    return 0;
+}
+
+const char *zvp_abz_mode_label(uint8_t mode, uint8_t lang)
+{
+    static const char *const k_labels[3][ZVP_LABEL_COUNT] = {
+        { "Optical",    "光学变焦", "Quang học", "光学ズーム", "ออปติคอล",   "Optik",     "光學變焦" },
+        { "ClearImage", "清晰影像", "ClearImg",  "全画素超解像", "ClearImage", "ClearImage","清晰影像" },
+        { "Digital",    "数字变焦", "Kỹ thuật",  "デジタル",   "ดิจิทัล",     "Digital",   "數位變焦" },
+    };
+    uint8_t m = (mode <= 2u) ? mode : 1u;
+    uint8_t l = (lang < (uint8_t)ZVP_LABEL_COUNT) ? lang : (uint8_t)ZVP_LABEL_EN;
+    return k_labels[m][l];
+}
+
 const char *zvp_zoom_focus_speed_label(uint8_t speed, zvp_label_lang_t lang)
 {
     static const char *const k_spd[5][7] = {

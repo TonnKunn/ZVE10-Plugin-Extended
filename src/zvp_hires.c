@@ -199,6 +199,15 @@ static const zvp_hires_site_t k_hd60_sites[ZVP_HD60_SITE_COUNT] = {
     { 0x03E8AAA4u, 20u, HIRES_W50_BYTES, HIRES_W100_BYTES }
 };
 
+/* 1080p 100p/120p (HD rows 06/07: 120p / 100p, 原厂已为 High@L5.1 / 8 slices) 100M -> 150M / 200M，
+ * 字节已与 ZV-E10 FW 2.02/2.03 /system/av-cam.bin (ORIL v4, DATA VA=0x64560700) 逐字节核对。 */
+static const zvp_hires_site_t k_hd120_sites[ZVP_HD120_SITE_COUNT] = {
+    /* 0. HD row 06 (1080p 120p @ 0x03E8A878 +0x38): 100M -> 150M (tiers 1..2 支持 150M / 200M) */
+    { 0x03E8A8B0u, 20u, HIRES_W100_BYTES, HIRES_W150_BYTES },
+    /* 1. HD row 07 (1080p 100p PAL @ 0x03E8A8DC +0x38): 100M -> 150M */
+    { 0x03E8A914u, 20u, HIRES_W100_BYTES, HIRES_W150_BYTES }
+};
+
 /* 200M 档位下位点 7/8/9 (target=194M / peak=200M / CPB=208M) 字节 */
 static const uint8_t k_rate200m_site7[4] = { 0x11u, 0x41u, 0x2Eu, 0x00u };
 static const uint8_t k_rate200m_site8[4] = { 0x5Du, 0x5Fu, 0x00u, 0x00u };
@@ -456,6 +465,14 @@ const zvp_hires_site_t *zvp_hires_get_hd60_sites(uint32_t *out_count)
     return k_hd60_sites;
 }
 
+const zvp_hires_site_t *zvp_hires_get_hd120_sites(uint32_t *out_count)
+{
+    if (out_count) {
+        *out_count = ZVP_HD120_SITE_COUNT;
+    }
+    return k_hd120_sites;
+}
+
 void zvp_hires_init(zvp_hires_ctx_t *ctx, const zvp_hires_platform_ops_t *ops)
 {
     if (!ctx) {
@@ -707,9 +724,9 @@ int zvp_hires_set_mode(zvp_hires_ctx_t *ctx, zvp_hires_mode_t mode)
     return 0;
 }
 
-int zvp_hires_set_hd60_100m(zvp_hires_ctx_t *ctx, bool enable)
+int zvp_hires_set_hd60_tier(zvp_hires_ctx_t *ctx, uint8_t tier)
 {
-    if (!ctx || !ctx->initialized) {
+    if (!ctx || !ctx->initialized || tier > 3u) {
         return -EINVAL;
     }
     int rrc = hires_preflight_and_check_ready(ctx);
@@ -720,10 +737,22 @@ int zvp_hires_set_hd60_100m(zvp_hires_ctx_t *ctx, bool enable)
     uint8_t prev_snap[ZVP_HD60_SITE_COUNT][ZVP_HIRES_MAX_SITE_BYTES];
     for (uint32_t i = 0u; i < ZVP_HD60_SITE_COUNT; i++) {
         const zvp_hires_site_t *s = &k_hd60_sites[i];
-        if (s->len == 0u || s->len > ZVP_HIRES_MAX_SITE_BYTES ||
-            ctx->ops.phys_read(s->pa, prev_snap[i], s->len) != 0 ||
-            (memcmp(prev_snap[i], s->stock, s->len) != 0 &&
-             memcmp(prev_snap[i], s->patched, s->len) != 0)) {
+        bool ok = false;
+        if (s->len > 0u && s->len <= ZVP_HIRES_MAX_SITE_BYTES &&
+            ctx->ops.phys_read(s->pa, prev_snap[i], s->len) == 0) {
+            if (memcmp(prev_snap[i], s->stock, s->len) == 0 ||
+                memcmp(prev_snap[i], s->patched, s->len) == 0) {
+                ok = true;
+            } else if ((i == 2u || i == 5u) && s->len == 20u) {
+                for (uint32_t t = 0u; t < 4u; t++) {
+                    if (memcmp(prev_snap[i], k_rate20_tiers[t], 20u) == 0) {
+                        ok = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!ok) {
             ctx->last_err = ZVP_HIRES_ERR_PREFLIGHT;
             ctx->last_err_site = (int32_t)i;
             snprintf(ctx->status_msg, sizeof(ctx->status_msg),
@@ -736,7 +765,8 @@ int zvp_hires_set_hd60_100m(zvp_hires_ctx_t *ctx, bool enable)
     uint32_t written = 0u;
     for (uint32_t i = 0u; i < ZVP_HD60_SITE_COUNT; i++) {
         const zvp_hires_site_t *s = &k_hd60_sites[i];
-        const uint8_t *want = enable ? s->patched : s->stock;
+        const uint8_t *want = (tier == 0u) ? s->stock
+                            : ((i == 2u || i == 5u) ? k_rate20_tiers[tier] : s->patched);
         bool changed = false;
         int wrc = write_and_verify_site(ctx, s, want, &changed);
         if (wrc != 0) {
@@ -748,16 +778,90 @@ int zvp_hires_set_hd60_100m(zvp_hires_ctx_t *ctx, bool enable)
         }
     }
 
-    __atomic_store_n(&ctx->hd60_100m, enable, __ATOMIC_RELEASE);
+    __atomic_store_n(&ctx->hd60_rate, tier, __ATOMIC_RELEASE);
+    __atomic_store_n(&ctx->hd60_100m, tier != 0u, __ATOMIC_RELEASE);
     ctx->last_err = ZVP_HIRES_ERR_NONE;
     ctx->last_err_site = -1;
     ctx->last_written = written;
     ctx->apply_count++;
     if (ctx->mode == ZVP_HIRES_MODE_OFF) {
-        if (enable) {
+        static const unsigned k_mb[4] = { 50u, 100u, 150u, 200u };
+        if (tier > 0u) {
             snprintf(ctx->status_msg, sizeof(ctx->status_msg),
-                     ZVP_TR("已开启 HD 50/60p 100M", "Active HD 50/60p 100M", "Bật HD 50/60p 100M", "有効 HD 50/60p 100M", "เปิด HD 50/60p 100M", "Aktif HD 50/60p 100M", "已開啟 HD 50/60p 100M"));
-        } else {
+                     ZVP_TR("已开启 HD 50/60p %uM", "Active HD 50/60p %uM", "Bật HD 50/60p %uM", "有効 HD 50/60p %uM", "เปิด HD 50/60p %uM", "Aktif HD 50/60p %uM", "已開啟 HD 50/60p %uM"),
+                     k_mb[tier]);
+        } else if (ctx->hd120_rate == 0u) {
+            hires_format_status(ctx, ZVP_HIRES_MODE_OFF);
+        }
+    }
+    return 0;
+}
+
+int zvp_hires_set_hd60_100m(zvp_hires_ctx_t *ctx, bool enable)
+{
+    return zvp_hires_set_hd60_tier(ctx, enable ? 1u : 0u);
+}
+
+int zvp_hires_set_hd120_tier(zvp_hires_ctx_t *ctx, uint8_t tier)
+{
+    if (!ctx || !ctx->initialized || tier > 2u) {
+        return -EINVAL;
+    }
+    int rrc = hires_preflight_and_check_ready(ctx);
+    if (rrc != 0) {
+        return rrc;
+    }
+
+    uint8_t prev_snap[ZVP_HD120_SITE_COUNT][ZVP_HIRES_MAX_SITE_BYTES];
+    for (uint32_t i = 0u; i < ZVP_HD120_SITE_COUNT; i++) {
+        const zvp_hires_site_t *s = &k_hd120_sites[i];
+        bool ok = false;
+        if (s->len == 20u && ctx->ops.phys_read(s->pa, prev_snap[i], 20u) == 0) {
+            for (uint32_t t = 1u; t <= 3u; t++) { /* Stock 100M=1, 150M=2, 200M=3 */
+                if (memcmp(prev_snap[i], k_rate20_tiers[t], 20u) == 0) {
+                    ok = true;
+                    break;
+                }
+            }
+        }
+        if (!ok) {
+            ctx->last_err = ZVP_HIRES_ERR_PREFLIGHT;
+            ctx->last_err_site = (int32_t)i;
+            snprintf(ctx->status_msg, sizeof(ctx->status_msg),
+                     ZVP_TR("预检字节不匹配 (#%d)，已拒写", "Preflight mismatch (#%d)", "Sai dữ liệu ban đầu (#%d)", "事前検証不一致 (#%d)", "ตรวจสอบไม่ผ่าน (#%d)", "Preflight gagal (#%d)", "預檢位元組不匹配 (#%d)，已拒寫"),
+                     (int)i);
+            return -EFAULT;
+        }
+    }
+
+    /* tier 0=Stock 100M (k_rate20_tiers[1]), 1=150M (tiers[2]), 2=200M (tiers[3]) */
+    const uint8_t *want = k_rate20_tiers[tier + 1u];
+    uint32_t written = 0u;
+    for (uint32_t i = 0u; i < ZVP_HD120_SITE_COUNT; i++) {
+        const zvp_hires_site_t *s = &k_hd120_sites[i];
+        bool changed = false;
+        int wrc = write_and_verify_site(ctx, s, want, &changed);
+        if (wrc != 0) {
+            hires_rollback_written(ctx, k_hd120_sites, prev_snap, NULL, (int32_t)i, written);
+            return wrc;
+        }
+        if (changed) {
+            written++;
+        }
+    }
+
+    __atomic_store_n(&ctx->hd120_rate, tier, __ATOMIC_RELEASE);
+    ctx->last_err = ZVP_HIRES_ERR_NONE;
+    ctx->last_err_site = -1;
+    ctx->last_written = written;
+    ctx->apply_count++;
+    if (ctx->mode == ZVP_HIRES_MODE_OFF) {
+        static const unsigned k_mb[3] = { 100u, 150u, 200u };
+        if (tier > 0u) {
+            snprintf(ctx->status_msg, sizeof(ctx->status_msg),
+                     ZVP_TR("已开启 HD 100/120p %uM", "Active HD 100/120p %uM", "Bật HD 100/120p %uM", "有効 HD 100/120p %uM", "เปิด HD 100/120p %uM", "Aktif HD 100/120p %uM", "已開啟 HD 100/120p %uM"),
+                     k_mb[tier]);
+        } else if (ctx->hd60_rate == 0u) {
             hires_format_status(ctx, ZVP_HIRES_MODE_OFF);
         }
     }
@@ -936,10 +1040,16 @@ int zvp_hires_shutdown(zvp_hires_ctx_t *ctx)
     if (ctx->mode != ZVP_HIRES_MODE_OFF) {
         rc = zvp_hires_set_mode(ctx, ZVP_HIRES_MODE_OFF);
     }
-    if (ctx->hd60_100m) {
-        int hdrc = zvp_hires_set_hd60_100m(ctx, false);
+    if (ctx->hd60_rate != 0u || ctx->hd60_100m) {
+        int hdrc = zvp_hires_set_hd60_tier(ctx, 0u);
         if (rc == 0 && hdrc != 0) {
             rc = hdrc;
+        }
+    }
+    if (ctx->hd120_rate != 0u) {
+        int h120rc = zvp_hires_set_hd120_tier(ctx, 0u);
+        if (rc == 0 && h120rc != 0) {
+            rc = h120rc;
         }
     }
     return rc;

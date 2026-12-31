@@ -533,6 +533,15 @@ int zvp_rack_eval_step(int32_t target_fd,
                        uint8_t base_speed,
                        uint8_t *out_dir,
                        int *out_drv_spd);
+/* A-B Zooming 纯逻辑步进评估：返回 1=已到位, 0=需变焦(*out_dir=1Tele/2Wide), -1=参数无效 */
+int zvp_abz_drive_speed(uint8_t speed);
+int zvp_abz_eval_step(int32_t target_mag_x100,
+                      int32_t cur_mag_x100,
+                      int32_t start_mag_x100,
+                      uint8_t base_speed,
+                      uint8_t *out_dir,
+                      int *out_drv_spd);
+const char *zvp_abz_mode_label(uint8_t mode, uint8_t lang);
 bool zvp_input_is_zoom_keycode(uint32_t keycode);
 uint32_t zvp_zoom_func_target_keycode(const zvp_input_state_t *st, bool is_w);
 typedef enum {

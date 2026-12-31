@@ -459,7 +459,10 @@ if(NOT ZVP_BUILD_HOST_TESTS)
         list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/overlay_pb_focus.c)
     endif()
     if(ZVP_EFF_FEAT_ZOOM_LEVER)
-        list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/overlay_rack_focus.c)
+        list(APPEND ZVP_UI_FEATURE_SOURCES
+            src/ui/overlay_rack_focus.c
+            src/ui/overlay_zoom_ab.c
+        )
     endif()
     if(ZVP_EFF_FEAT_SAFETY_SHUTTER)
         list(APPEND ZVP_UI_FEATURE_SOURCES src/ui/page_safety.c)

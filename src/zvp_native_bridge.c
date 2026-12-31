@@ -1294,18 +1294,22 @@ bool zvp_bridge_is_photo_or_non_movie(bool *out_known)
     }
     bool mv_known = false;
     bool is_movie = zvp_hal_is_movie_mode(&mv_known);
+    uint8_t cat = 0u;
+    bool has_cat = movie_read_u8(0x01071D27u, false, &cat);
     if (mv_known) {
         if (out_known) {
             *out_known = true;
         }
+        if (has_cat && cat != 1u) {
+            return true;
+        }
         return !is_movie;
     }
-    uint8_t cat = 0u;
-    if (movie_read_u8(0x01071D27u, false, &cat)) {
+    if (has_cat) {
         if (out_known) {
             *out_known = true;
         }
-        return cat == 0u;
+        return cat != 1u;
     }
     if (out_known) {
         *out_known = false;
@@ -1680,6 +1684,115 @@ int zvp_bridge_focus_drive_step(bool near_to_far, int drive_speed, int *out_nati
     return rc;
 #else
     (void)near_to_far;
+    (void)drive_speed;
+    return -ENOSYS;
+#endif
+}
+
+bool zvp_bridge_read_zoom_state(bool *out_mode_valid,
+                                uint8_t *out_mode,
+                                bool *out_mag_valid,
+                                int32_t *out_mag_x100,
+                                bool *out_dgtl_area)
+{
+    if (out_mode_valid) *out_mode_valid = false;
+    if (out_mode) *out_mode = 0u;
+    if (out_mag_valid) *out_mag_valid = false;
+    if (out_mag_x100) *out_mag_x100 = 100;
+    if (out_dgtl_area) *out_dgtl_area = false;
+
+#if !defined(ZVP_HOST_TEST)
+    int val = 0;
+    if (zvp_hal_model_query_int(ZVP_SONY_MODEL_CAMERA_VIEW, ZVP_SONY_INFO_ZOOM_STATE,
+                                ZVP_SONY_PKEY_ZOOM_MAG, &val) && val > 0) {
+        if (out_mag_x100) *out_mag_x100 = val;
+        if (out_mag_valid) *out_mag_valid = true;
+    }
+    if (zvp_hal_model_query_int(ZVP_SONY_MODEL_CAMERA_VIEW, ZVP_SONY_INFO_ZOOM_STATE,
+                                ZVP_SONY_PKEY_ZOOM_AREA, &val)) {
+        if (out_dgtl_area) *out_dgtl_area = (val != 0);
+    }
+    bool mv_known = false;
+    bool is_movie = zvp_hal_is_movie_mode(&mv_known);
+    int rmid = (mv_known && is_movie) ? zvp_hal_movie_model_id() : zvp_hal_still_rec_model_id();
+    if (zvp_hal_model_query_int(rmid, ZVP_SONY_INFO_ZOOM_RANGE, ZVP_SONY_PKEY_ZOOM_RANGE, &val)) {
+        /* 0x2BF: 2=Optical Only, 0=Clear Image Zoom, 1=Digital Zoom */
+        uint8_t ui_mode = (val == 0) ? 1u : (val == 1) ? 2u : 0u;
+        if (out_mode) *out_mode = ui_mode;
+        if (out_mode_valid) *out_mode_valid = true;
+    } else {
+        uint8_t bk_val = 0u;
+        uint32_t bkid = (mv_known && is_movie) ? 0x01071D3Bu : 0x01071D3Cu;
+        if (movie_read_u8(bkid, false, &bk_val)) {
+            /* 0x01071D3B/C backup: 0=ClearImg, 1=Digital, 2=Optical (per 0x00741940) */
+            uint8_t ui_mode = (bk_val == 0u) ? 1u : (bk_val == 1u) ? 2u : 0u;
+            if (out_mode) *out_mode = ui_mode;
+            if (out_mode_valid) *out_mode_valid = true;
+        }
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+int zvp_bridge_set_zoom_range_mode(uint8_t range_mode)
+{
+#if !defined(ZVP_HOST_TEST)
+    if (range_mode > 2u) {
+        return -EINVAL;
+    }
+    /* UI range_mode (0=Optical, 1=ClearImg, 2=Digital) -> 0x2BF (2, 0, 1) */
+    const int k_prop[3] = { 2, 0, 1 };
+    const unsigned long key = ZVP_SONY_PKEY_ZOOM_RANGE;
+    const int val = k_prop[range_mode];
+    bool mv_known = false;
+    bool is_movie = zvp_hal_is_movie_mode(&mv_known);
+    int rmid = (mv_known && is_movie) ? zvp_hal_movie_model_id() : zvp_hal_still_rec_model_id();
+    int nrc = 0;
+    int rc = zvp_hal_model_exec_ints(false, rmid, ZVP_SONY_EXEC_ZOOM_RANGE, 1u, &key, &val, &nrc);
+    uint32_t bkid = (mv_known && is_movie) ? 0x01071D3Bu : 0x01071D3Cu;
+    uint32_t bval = (uint32_t)val;
+    (void)zvp_hal_mwrap_bk_write((int)bkid, &bval);
+    zvp_logf("[abz] set_range mode=%u -> mid=0x%X 0x2BF=%d rc=%d nrc=%d",
+             (unsigned)range_mode, rmid, val, rc, nrc);
+    return (rc == 0) ? 0 : rc;
+#else
+    (void)range_mode;
+    return -ENOSYS;
+#endif
+}
+
+int zvp_bridge_zoom_drive_step(uint8_t dir, int drive_speed, int *out_native_rc)
+{
+    if (out_native_rc) {
+        *out_native_rc = 0;
+    }
+#if !defined(ZVP_HOST_TEST)
+    int nrc = 0;
+    int rc = 0;
+    if (dir == 0u) {
+        const unsigned long keys[2] = { ZVP_SONY_PKEY_ZOOM_DIR, ZVP_SONY_PKEY_ZOOM_SPD };
+        const int vals[2] = { 0, 0 };
+        rc = zvp_hal_model_exec_ints(false, ZVP_SONY_MODEL_CAMERA_VIEW,
+                                     ZVP_SONY_EXEC_ZOOM_TRIGGER, 2u, keys, vals, &nrc);
+    } else {
+        const unsigned long keys[4] = {
+            ZVP_SONY_PKEY_ZOOM_DIR,
+            ZVP_SONY_PKEY_ZOOM_FIXED,
+            ZVP_SONY_PKEY_ZOOM_SPD,
+            ZVP_SONY_PKEY_ZOOM_SPD2
+        };
+        const int vals[4] = { (int)dir, 0, drive_speed, drive_speed };
+        rc = zvp_hal_model_exec_ints(false, ZVP_SONY_MODEL_CAMERA_VIEW,
+                                     ZVP_SONY_EXEC_ZOOM_TRIGGER, 4u, keys, vals, &nrc);
+    }
+    if (out_native_rc) {
+        *out_native_rc = nrc;
+    }
+    return rc;
+#else
+    (void)dir;
     (void)drive_speed;
     return -ENOSYS;
 #endif
