@@ -118,10 +118,10 @@ on:
         type: boolean
         default: false
       extra_options:
-        description: "[可选] 附加模块(空格分隔): lut_v1(V1滤镜) vmeta(元数据) flog(滤镜日志) raw14(RAW位深) awb(AWB优化)"
+        description: "[可选] 附加模块(空格分隔): lut_v1(V1滤镜) arri_logc(ARRI LogC) vmeta(元数据) flog(滤镜日志) raw14(RAW位深) awb(AWB优化)"
         type: string
         required: false
-        default: "lut_v1"
+        default: "lut_v1 arri_logc"
 
 jobs:
   build:
@@ -179,6 +179,7 @@ jobs:
           to_onoff() { [ "$1" = "true" ] && echo "ON" || echo "OFF"; }
           has_extra() { case " ${EXTRA_OPTS} " in *" $1 "*) echo "ON" ;; *) echo "OFF" ;; esac; }
           F_LUT_LEGACY_V1="$(has_extra lut_v1)"
+          F_LUT_ARRI_LOGC="$(has_extra arri_logc)"
           F_VIDEO_META="$(has_extra vmeta)"
           F_FILTER_LOG="$(has_extra flog)"
           E_RAW14="$(has_extra raw14)"
@@ -204,6 +205,7 @@ jobs:
             FEAT_ARGS="$(cat <<EOF
           -DZVP_FEAT_LUT=$(to_onoff "$F_LUT")
           -DZVP_FEAT_LUT_LEGACY_V1=${F_LUT_LEGACY_V1}
+          -DZVP_FEAT_LUT_ARRI_LOGC=${F_LUT_ARRI_LOGC}
           -DZVP_FEAT_COLOR_CAL=$(to_onoff "$F_COLOR_CAL")
           -DZVP_FEAT_NATIVE_TOUCH=$(to_onoff "$F_NATIVE_TOUCH")
           -DZVP_FEAT_PALETTE=$(to_onoff "$F_PALETTE")

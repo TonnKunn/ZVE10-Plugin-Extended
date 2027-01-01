@@ -897,6 +897,10 @@ int zvp_bridge_init_lut_ops(zvp_lut_platform_ops_t *out_lut_ops)
     out_lut_ops->legacy_v1_bundle_data = g_zvp_zplook_legacy_v1_blob;
     out_lut_ops->legacy_v1_bundle_len  = G_ZVP_ZPLOOK_LEGACY_V1_BLOB_SIZE; /* V1Fuji 11 款富士滤镜 */
 #endif
+#if ZVP_FEAT_LUT_ARRI_LOGC
+    out_lut_ops->arri_logc_bundle_data = g_zvp_zplook_arri_logc_blob;
+    out_lut_ops->arri_logc_bundle_len  = G_ZVP_ZPLOOK_ARRI_LOGC_BLOB_SIZE; /* ARRI LogC3 / LogC4 */
+#endif
     out_lut_ops->remove_file         = zvp_hal_remove_file;
     out_lut_ops->apply_yap_grain     = lut_plat_apply_yap_grain;
     out_lut_ops->apply_dcv_mode      = lut_plat_apply_dcv_mode;

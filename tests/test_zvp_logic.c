@@ -1604,6 +1604,10 @@ static void init_default_lut_ops(zvp_lut_platform_ops_t *ops)
     ops->legacy_v1_bundle_data = g_zvp_zplook_legacy_v1_blob;
     ops->legacy_v1_bundle_len  = G_ZVP_ZPLOOK_LEGACY_V1_BLOB_SIZE;
 #endif
+#if ZVP_FEAT_LUT_ARRI_LOGC
+    ops->arri_logc_bundle_data = g_zvp_zplook_arri_logc_blob;
+    ops->arri_logc_bundle_len  = G_ZVP_ZPLOOK_ARRI_LOGC_BLOB_SIZE;
+#endif
 #if ZVP_FEAT_LUT_LEGACY_V2
     ops->legacy_v2_bundle_data = g_zvp_zplook_legacy_v2_blob;
     ops->legacy_v2_bundle_len  = G_ZVP_ZPLOOK_LEGACY_V2_BLOB_SIZE;
@@ -1857,6 +1861,11 @@ static void test_lut_core_and_bundle(void)
                strcmp(sd_items[exp_idx].path, ZVP_LUT_EMBED_LEGACY_V1_PATH) == 0);
         exp_idx++;
 #endif
+#if ZVP_FEAT_LUT_ARRI_LOGC
+        assert(sd_items[exp_idx].is_embedded && sd_items[exp_idx].look_count == 3u &&
+               strcmp(sd_items[exp_idx].path, ZVP_LUT_EMBED_ARRI_LOGC_PATH) == 0);
+        exp_idx++;
+#endif
 #if ZVP_FEAT_LUT_FUJI_SLOG3
         assert(sd_items[exp_idx].is_embedded && sd_items[exp_idx].look_count == 10u &&
                strcmp(sd_items[exp_idx].path, ZVP_LUT_EMBED_FUJI_SLOG3_PATH) == 0);
@@ -1921,6 +1930,9 @@ static void test_lut_core_and_bundle(void)
         + 1u
 #endif
 #if ZVP_FEAT_LUT_LEGACY_V1
+        + 1u
+#endif
+#if ZVP_FEAT_LUT_ARRI_LOGC
         + 1u
 #endif
 #if ZVP_FEAT_LUT_FUJI_SLOG3
@@ -2048,15 +2060,17 @@ static void test_lut_core_and_bundle(void)
     /* 8e2. 内置 V3 / V1Fuji 切换与持久化（旧独立 V2 / 富士 SL3 已移除内置） */
     assert(zvp_lut_scan_sd_bundles(&ctx, sd_items, ZVP_LUT_SD_MAX_ITEMS, &sd_cnt) == 0);
     {
-        int32_t idx_v3 = -1, idx_v2 = -1, idx_v1 = -1, idx_fsl3 = -1;
+        int32_t idx_v3 = -1, idx_v2 = -1, idx_v1 = -1, idx_alogc = -1, idx_fsl3 = -1;
         for (uint32_t si = 0u; si < sd_cnt; si++) {
             if (!sd_items[si].is_embedded) continue;
             if (strcmp(sd_items[si].path, ZVP_LUT_EMBED_DEFAULT_PATH) == 0) idx_v3 = (int32_t)si;
             else if (strcmp(sd_items[si].path, ZVP_LUT_EMBED_LEGACY_V2_PATH) == 0) idx_v2 = (int32_t)si;
             else if (strcmp(sd_items[si].path, ZVP_LUT_EMBED_LEGACY_V1_PATH) == 0) idx_v1 = (int32_t)si;
+            else if (strcmp(sd_items[si].path, ZVP_LUT_EMBED_ARRI_LOGC_PATH) == 0) idx_alogc = (int32_t)si;
             else if (strcmp(sd_items[si].path, ZVP_LUT_EMBED_FUJI_SLOG3_PATH) == 0) idx_fsl3 = (int32_t)si;
         }
         (void)idx_v2;
+        (void)idx_alogc;
         (void)idx_fsl3;
         assert(idx_v3 == 1);
 
@@ -2086,6 +2100,39 @@ static void test_lut_core_and_bundle(void)
         assert(strcmp(ctx.look_ids[1], "fuji-provia") == 0);
         assert(g_mock_lut_bundle_disk_len == G_ZVP_ZPLOOK_LEGACY_V1_BLOB_SIZE);
         assert(memcmp(g_mock_lut_bundle_disk, g_zvp_zplook_legacy_v1_blob, G_ZVP_ZPLOOK_LEGACY_V1_BLOB_SIZE) == 0);
+
+        /* 切回 V3 后重启：标志清除并保持 V3 */
+        assert(zvp_lut_hot_import_item(&ctx, &sd_items[idx_v3]) == 0);
+        assert(ctx.bundle_from_embedded && ctx.active_embed_kind == 1u);
+        zvp_lut_init(&ctx, &ops);
+        assert(zvp_lut_boot_activate(&ctx) == 0);
+        assert(!ctx.bundle_from_embedded && ctx.active_embed_kind == 1u);
+#endif
+
+#if ZVP_FEAT_LUT_ARRI_LOGC
+        assert(idx_alogc >= 0);
+        assert(zvp_lut_hot_import_item(&ctx, &sd_items[idx_alogc]) == 0);
+        assert(ctx.bundle_from_embedded && ctx.active_embed_kind == 7u);
+        assert(g_mock_lut_bundle_disk_len == G_ZVP_ZPLOOK_ARRI_LOGC_BLOB_SIZE);
+        assert(ctx.num_slots == 4u);
+        assert(strcmp(ctx.look_ids[1], "arri_logc3_hdr") == 0);
+        assert(strcmp(ctx.look_ids[3], "arri_logc4") == 0);
+
+        /* 切到 ARRI LogC 后重启：应持久化保留而不被自动覆盖为 V3 */
+        zvp_lut_init(&ctx, &ops);
+        assert(zvp_lut_boot_activate(&ctx) == 0);
+        assert(!ctx.bundle_from_embedded && ctx.active_embed_kind == 7u);
+        assert(ctx.num_slots == 4u && strcmp(ctx.look_ids[1], "arri_logc3_hdr") == 0);
+        assert(zvp_lut_scan_sd_bundles(&ctx, sd_items, ZVP_LUT_SD_MAX_ITEMS, &sd_cnt) == 0);
+        assert(!sd_items[idx_v3].is_current && sd_items[idx_alogc].is_current);
+
+        /* 闪存损坏但 cfg 保留 ARRI LogC 标志：启动应回退刷新为 ARRI LogC */
+        g_mock_lut_bundle_disk[0] ^= 0xFFu;
+        g_mock_lut_bundle_disk_len = G_ZVP_ZPLOOK_ARRI_LOGC_BLOB_SIZE;
+        zvp_lut_init(&ctx, &ops);
+        assert(zvp_lut_boot_activate(&ctx) == 0);
+        assert(ctx.bundle_from_embedded && ctx.active_embed_kind == 7u && ctx.num_slots == 4u);
+        assert(memcmp(g_mock_lut_bundle_disk, g_zvp_zplook_arri_logc_blob, G_ZVP_ZPLOOK_ARRI_LOGC_BLOB_SIZE) == 0);
 
         /* 切回 V3 后重启：标志清除并保持 V3 */
         assert(zvp_lut_hot_import_item(&ctx, &sd_items[idx_v3]) == 0);
