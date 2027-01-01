@@ -1,12 +1,18 @@
 #include "zvp_ui_internal.h"
+#include <errno.h>
 #if ZVP_FEAT_FOCUS_BRACKET
 #include "zvp_focus_bracket.h"
+#endif
+#if ZVP_FEAT_LIVE_PHOTO
+#include "../hal/zvp_hal.h"
 #endif
 
 typedef enum {
     ZVP_TOOL_SUB_MAIN = 0,
 #if ZVP_FEAT_ZOOM_LEVER
     ZVP_TOOL_SUB_AB_ZOOM,
+#endif
+#if ZVP_FEAT_RACK_FOCUS
     ZVP_TOOL_SUB_AB_FOCUS,
 #endif
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -21,6 +27,9 @@ typedef enum {
 #if ZVP_FEAT_SOUND
     ZVP_TOOL_SUB_SOUND,
 #endif
+#if ZVP_FEAT_LIVE_PHOTO
+    ZVP_TOOL_SUB_LIVE,
+#endif
 #if ZVP_FEAT_FILE_SHARE
     ZVP_TOOL_SUB_SHARE,
 #endif
@@ -32,11 +41,12 @@ typedef enum {
     ZVP_TOOL_KIND_FOCUS_BRACKET,
     ZVP_TOOL_KIND_FILM_BRACKET,
     ZVP_TOOL_KIND_DOUBLE_EXP,
+    ZVP_TOOL_KIND_LIVE_PHOTO,
     ZVP_TOOL_KIND_SOUND,
     ZVP_TOOL_KIND_SHARE,
 } zvp_tool_row_kind_t;
 
-#define ZVP_TOOL_MAX_MAIN_ROWS 7
+#define ZVP_TOOL_MAX_MAIN_ROWS 8
 
 typedef struct zvp_tools_ui_ctx {
     lv_obj_t            *page;
@@ -54,6 +64,8 @@ typedef struct zvp_tools_ui_ctx {
     lv_obj_t           *abz_status_box;
     lv_obj_t           *abz_status_lbl;
 
+#endif
+#if ZVP_FEAT_RACK_FOCUS
     lv_obj_t           *sub_rack;
     lv_obj_t           *btn_rack_back;
     zvp_ui_v2_subrow_t  rack_rows[5];
@@ -76,6 +88,13 @@ typedef struct zvp_tools_ui_ctx {
     zvp_ui_v2_subrow_t  snd_rows[4];
     lv_obj_t           *snd_status_box;
     lv_obj_t           *snd_status_lbl;
+#if ZVP_FEAT_LIVE_PHOTO
+    lv_obj_t           *sub_live;
+    lv_obj_t           *btn_live_back;
+    zvp_ui_v2_subrow_t  live_rows[3];
+    lv_obj_t           *live_status_box;
+    lv_obj_t           *live_status_lbl;
+#endif
 #endif
 } zvp_tools_ui_ctx_t;
 
@@ -202,6 +221,9 @@ static lv_obj_t *tools_initial_focus(void)
         return s_tools.snd_rows[0].row ? s_tools.snd_rows[0].row : s_tools.btn_snd_back;
     }
 #endif
+#if ZVP_FEAT_LIVE_PHOTO
+    if (s_tools.submode == ZVP_TOOL_SUB_LIVE) return s_tools.live_rows[0].row ? s_tools.live_rows[0].row : s_tools.btn_live_back;
+#endif
 #if ZVP_FEAT_FILE_SHARE
     if (s_tools.submode == ZVP_TOOL_SUB_SHARE) return zvp_ui_share_subpage_initial_focus();
 #endif
@@ -222,9 +244,17 @@ static void tools_enter_subpage(zvp_ui_t *ui, zvp_tool_sub_t sub)
         if (sub == ZVP_TOOL_SUB_AB_ZOOM) lv_obj_clear_flag(s_tools.sub_abz, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_tools.sub_abz, LV_OBJ_FLAG_HIDDEN);
     }
+#endif
+#if ZVP_FEAT_RACK_FOCUS
     if (s_tools.sub_rack) {
         if (sub == ZVP_TOOL_SUB_AB_FOCUS) lv_obj_clear_flag(s_tools.sub_rack, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_tools.sub_rack, LV_OBJ_FLAG_HIDDEN);
+    }
+#endif
+#if ZVP_FEAT_LIVE_PHOTO
+    if (s_tools.sub_live) {
+        if (sub == ZVP_TOOL_SUB_LIVE) lv_obj_clear_flag(s_tools.sub_live, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_tools.sub_live, LV_OBJ_FLAG_HIDDEN);
     }
 #endif
 #if ZVP_FEAT_FOCUS_BRACKET
@@ -296,7 +326,12 @@ static void on_tool_main_press(void *ud)
     switch (s_tools.main_kinds[idx]) {
 #if ZVP_FEAT_ZOOM_LEVER
     case ZVP_TOOL_KIND_AB_ZOOM:       tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_AB_ZOOM); break;
+#endif
+#if ZVP_FEAT_RACK_FOCUS
     case ZVP_TOOL_KIND_AB_FOCUS:      tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_AB_FOCUS); break;
+#endif
+#if ZVP_FEAT_LIVE_PHOTO
+    case ZVP_TOOL_KIND_LIVE_PHOTO:    tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_LIVE); break;
 #endif
 #if ZVP_FEAT_FOCUS_BRACKET
     case ZVP_TOOL_KIND_FOCUS_BRACKET: tools_enter_subpage(&rt->ui, ZVP_TOOL_SUB_FB_CFG); break;
@@ -316,6 +351,335 @@ static void on_tool_main_press(void *ud)
     default: break;
     }
 }
+
+#if ZVP_FEAT_LIVE_PHOTO
+#define ZVP_LIVE_PV_MAX_JPGS   64
+#define ZVP_LIVE_PV_READ_CAP   (512u * 1024u)
+
+typedef struct live_preview_ctx {
+    lv_obj_t       *modal;
+    lv_obj_t       *stage;
+    lv_obj_t       *img;
+    lv_obj_t       *lbl_badge;
+    lv_obj_t       *lbl_status;
+    lv_obj_t       *lbl_empty;
+    lv_image_dsc_t  dsc;
+    uint16_t       *disp_565;
+    int             w;
+    int             h;
+    int32_t         press_x;
+    bool            pressing;
+    bool            open;
+    int             idx;
+    char            photo_list[ZVP_LIVE_PV_MAX_JPGS][ZVP_DEXP_PATH_MAX];
+    int             photo_cnt;
+} live_preview_ctx_t;
+
+static live_preview_ctx_t s_lpv;
+
+static const char *lpv_basename(const char *path)
+{
+    if (!path || !path[0]) return "-";
+    const char *p = strrchr(path, '/');
+    return p ? (p + 1) : path;
+}
+
+static void lpv_free_bufs(void)
+{
+    if (s_lpv.img) lv_image_set_src(s_lpv.img, NULL);
+    free(s_lpv.disp_565);
+    s_lpv.disp_565 = NULL;
+    s_lpv.w = 0;
+    s_lpv.h = 0;
+}
+
+static void lpv_sync_ui(void)
+{
+    if (!s_lpv.open) return;
+    if (s_lpv.lbl_empty) zvp_ui_set_hidden_if_changed(s_lpv.lbl_empty, s_lpv.photo_cnt > 0);
+    if (s_lpv.lbl_badge) {
+        char hb[160];
+        if (s_lpv.photo_cnt > 0 && s_lpv.idx >= 0 && s_lpv.idx < s_lpv.photo_cnt) {
+            snprintf(hb, sizeof(hb), "%s  (%d/%d)",
+                     lpv_basename(s_lpv.photo_list[s_lpv.idx]),
+                     s_lpv.idx + 1, s_lpv.photo_cnt);
+        } else {
+            snprintf(hb, sizeof(hb), "%s",
+                     ZVP_TR("实况封面预览", "Live Preview", "Xem Live", "ライブ確認", "ดูภาพ Live", "Pratinjau Live", "實況封面預覽"));
+        }
+        zvp_ui_set_label_if_changed(s_lpv.lbl_badge, hb);
+    }
+}
+
+static size_t lpv_find_jpeg_end(const uint8_t *buf, size_t len)
+{
+    /* 扫描封面 JPEG 到首个 EOI (FF D9)，避免误读尾部 MP4 数据 */
+    if (!buf || len < 4u || buf[0] != 0xFFu || buf[1] != 0xD8u) return 0u;
+    size_t i = 2u;
+    while (i + 1u < len) {
+        if (buf[i] != 0xFFu) {
+            i++;
+            continue;
+        }
+        while (i + 1u < len && buf[i + 1u] == 0xFFu) i++;
+        if (i + 1u >= len) break;
+        uint8_t m = buf[i + 1u];
+        if (m == 0xD9u) {
+            return i + 2u;
+        }
+        if (m == 0xDAu) {
+            /* 进入 SOS 熵编码区后直接线性寻找 FF D9（跳过 FF 00 填充） */
+            for (size_t j = i + 2u; j + 1u < len; ++j) {
+                if (buf[j] == 0xFFu && buf[j + 1u] == 0xD9u) {
+                    return j + 2u;
+                }
+            }
+            return len;
+        }
+        if (m == 0x00u || m == 0x01u || (m >= 0xD0u && m <= 0xD7u)) {
+            i += 2u;
+            continue;
+        }
+        if (i + 3u >= len) break;
+        size_t seg = ((size_t)buf[i + 2u] << 8) | (size_t)buf[i + 3u];
+        if (seg < 2u) break;
+        i += 2u + seg;
+    }
+    return len;
+}
+
+static void lpv_load_idx(zvp_runtime_t *rt, int idx)
+{
+    if (!s_lpv.open || !rt || s_lpv.photo_cnt <= 0) {
+        lpv_sync_ui();
+        return;
+    }
+    if (idx < 0) idx = s_lpv.photo_cnt - 1;
+    if (idx >= s_lpv.photo_cnt) idx = 0;
+    s_lpv.idx = idx;
+    if (s_lpv.lbl_status) {
+        zvp_ui_set_label_if_changed(s_lpv.lbl_status, "加载中...");
+        lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_TEXT_SUB, 0);
+    }
+    lpv_free_bufs();
+
+    uint8_t *jbuf = (uint8_t *)malloc(ZVP_LIVE_PV_READ_CAP);
+    uint8_t *rgb = NULL;
+    int rw = 0, rh = 0;
+    if (!jbuf) {
+        if (s_lpv.lbl_status) {
+            zvp_ui_set_label_if_changed(s_lpv.lbl_status, "内存不足");
+            lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
+        }
+        lpv_sync_ui();
+        return;
+    }
+    size_t got = 0u;
+    int rc = zvp_hal_read_sd_range(s_lpv.photo_list[idx], 0u, jbuf, ZVP_LIVE_PV_READ_CAP, &got);
+    if (rc == 0 && got > 4u && jbuf[0] == 0xFFu && jbuf[1] == 0xD8u) {
+        size_t jend = lpv_find_jpeg_end(jbuf, got);
+        if (jend > 4u) {
+            /* 1280x720 封面 scale=1 直解 640x360，满宽无缩放伪影 */
+            rc = zvp_dexp_decode_jpeg_rgb(jbuf, jend, 1, &rgb, &rw, &rh);
+            if (rc != 0 || !rgb || rw <= 0 || rh <= 0) {
+                if (rgb) { free(rgb); rgb = NULL; }
+                rc = zvp_dexp_decode_jpeg_rgb(jbuf, jend, 2, &rgb, &rw, &rh);
+            }
+        } else {
+            rc = -EIO;
+        }
+    } else {
+        rc = -EIO;
+    }
+    free(jbuf);
+
+    if (rc == 0 && rgb && rw > 0 && rh > 0) {
+        size_t px = (size_t)rw * (size_t)rh;
+        s_lpv.disp_565 = (uint16_t *)malloc(px * 2u);
+        if (s_lpv.disp_565) {
+            zvp_dexp_preview_render_rgb565(rgb, rw, rh, NULL, 0, 0,
+                                           ZVP_DEXP_BLEND_SCREEN, 1, s_lpv.disp_565);
+            s_lpv.w = rw;
+            s_lpv.h = rh;
+            memset(&s_lpv.dsc, 0, sizeof(s_lpv.dsc));
+            s_lpv.dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+            s_lpv.dsc.header.cf = LV_COLOR_FORMAT_RGB565;
+            s_lpv.dsc.header.w = (uint32_t)rw;
+            s_lpv.dsc.header.h = (uint32_t)rh;
+            s_lpv.dsc.header.stride = (uint32_t)rw * 2u;
+            s_lpv.dsc.data_size = (uint32_t)(px * 2u);
+            s_lpv.dsc.data = (const uint8_t *)s_lpv.disp_565;
+            lv_image_set_src(s_lpv.img, &s_lpv.dsc);
+            lv_obj_set_pos(s_lpv.img, (640 - rw) / 2, (480 - rh) / 2);
+            lv_obj_set_size(s_lpv.img, rw, rh);
+            lv_obj_invalidate(s_lpv.img);
+            if (s_lpv.lbl_status) zvp_ui_set_label_if_changed(s_lpv.lbl_status, "");
+        } else if (s_lpv.lbl_status) {
+            zvp_ui_set_label_if_changed(s_lpv.lbl_status, "内存不足");
+            lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
+        }
+    } else if (s_lpv.lbl_status) {
+        zvp_ui_set_label_if_changed(s_lpv.lbl_status, "加载失败");
+        lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
+    }
+    free(rgb);
+    lpv_sync_ui();
+}
+
+static void lpv_switch(zvp_runtime_t *rt, int delta)
+{
+    if (!s_lpv.open || !rt || s_lpv.photo_cnt <= 1) return;
+    int next = (s_lpv.idx + delta) % s_lpv.photo_cnt;
+    if (next < 0) next += s_lpv.photo_cnt;
+    lpv_load_idx(rt, next);
+}
+
+static void lpv_close(void)
+{
+    if (!s_lpv.open) return;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    lpv_free_bufs();
+    if (s_lpv.modal) lv_obj_delete(s_lpv.modal);
+    memset(&s_lpv, 0, sizeof(s_lpv));
+    if (rt) {
+        zvp_ui_shell_set_submode(&rt->ui, s_tools.submode != ZVP_TOOL_SUB_MAIN);
+        if (s_tools.live_rows[2].row) {
+            zvp_ui_set_focus_obj(&rt->ui, s_tools.live_rows[2].row);
+        }
+    }
+}
+
+static void on_lpv_back_clicked(lv_event_t *e)
+{
+    (void)e;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    lpv_close();
+    if (rt) zvp_ui_refresh(&rt->ui);
+}
+
+static void on_lpv_stage_touch(lv_event_t *e)
+{
+    if (!s_lpv.open || s_lpv.photo_cnt <= 1) return;
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) return;
+    lv_point_t pt;
+    lv_indev_get_point(indev, &pt);
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) {
+        s_lpv.press_x = pt.x;
+        s_lpv.pressing = true;
+    } else if (code == LV_EVENT_RELEASED && s_lpv.pressing) {
+        s_lpv.pressing = false;
+        int32_t dx = pt.x - s_lpv.press_x;
+        if (dx <= -40) lpv_switch(zvp_runtime_get(), 1);
+        else if (dx >= 40) lpv_switch(zvp_runtime_get(), -1);
+    }
+}
+
+static void lpv_open(zvp_runtime_t *rt)
+{
+    if (!rt) return;
+    if (s_lpv.open) lpv_close();
+    memset(&s_lpv, 0, sizeof(s_lpv));
+    s_lpv.open = true;
+    s_lpv.idx = 0;
+
+    s_lpv.modal = lv_obj_create(lv_layer_top());
+    lv_obj_set_pos(s_lpv.modal, 0, 0);
+    lv_obj_set_size(s_lpv.modal, 640, 480);
+    lv_obj_set_style_bg_color(s_lpv.modal, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(s_lpv.modal, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(s_lpv.modal, 0, 0);
+    lv_obj_set_style_radius(s_lpv.modal, 0, 0);
+    lv_obj_set_style_pad_all(s_lpv.modal, 0, 0);
+    lv_obj_clear_flag(s_lpv.modal, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *stage = lv_obj_create(s_lpv.modal);
+    lv_obj_set_pos(stage, 0, 0);
+    lv_obj_set_size(stage, 640, 480);
+    lv_obj_set_style_bg_color(stage, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(stage, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(stage, 0, 0);
+    lv_obj_set_style_pad_all(stage, 0, 0);
+    lv_obj_clear_flag(stage, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(stage, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(stage, on_lpv_stage_touch, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(stage, on_lpv_stage_touch, LV_EVENT_RELEASED, NULL);
+    s_lpv.stage = stage;
+
+    s_lpv.img = lv_image_create(stage);
+    lv_obj_clear_flag(s_lpv.img, LV_OBJ_FLAG_CLICKABLE);
+
+    s_lpv.lbl_empty = zvp_ui_make_label(stage, "暂无实况照片，请先录制", &zvp_font_zh20, ZVP_COLOR_TEXT_SUB);
+    lv_obj_center(s_lpv.lbl_empty);
+
+    lv_obj_t *b_back = lv_button_create(stage);
+    lv_obj_set_pos(b_back, 10, 8);
+    lv_obj_set_size(b_back, 88, 36);
+    lv_obj_set_style_bg_color(b_back, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(b_back, LV_OPA_60, 0);
+    lv_obj_set_style_bg_color(b_back, lv_color_hex(0x3A4354), LV_STATE_PRESSED);
+    lv_obj_set_style_border_color(b_back, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_border_opa(b_back, LV_OPA_60, 0);
+    lv_obj_set_style_border_width(b_back, 1, 0);
+    lv_obj_set_style_radius(b_back, 8, 0);
+    lv_obj_clear_flag(b_back, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(b_back, on_lpv_back_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lbk = zvp_ui_make_label(b_back, ZVP_TR("< 返回", "< Back", "< Quay lại", "< 戻る", "< กลับ", "< Kembali", "< 返回"),
+                                      &zvp_font_zh18, ZVP_COLOR_WHITE);
+    lv_obj_center(lbk);
+
+    lv_obj_t *badge_box = lv_obj_create(stage);
+    lv_obj_set_size(badge_box, LV_SIZE_CONTENT, 32);
+    lv_obj_set_style_bg_color(badge_box, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(badge_box, LV_OPA_60, 0);
+    lv_obj_set_style_border_width(badge_box, 0, 0);
+    lv_obj_set_style_radius(badge_box, 6, 0);
+    lv_obj_set_style_pad_hor(badge_box, 10, 0);
+    lv_obj_set_style_pad_ver(badge_box, 4, 0);
+    lv_obj_clear_flag(badge_box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    s_lpv.lbl_badge = zvp_ui_make_label(badge_box, "", &zvp_font_zh18, ZVP_COLOR_WHITE);
+    lv_obj_align(badge_box, LV_ALIGN_TOP_RIGHT, -10, 10);
+
+    s_lpv.lbl_status = zvp_ui_make_label(stage, "", &zvp_font_zh18, ZVP_COLOR_TEXT_SUB);
+    lv_obj_align(s_lpv.lbl_status, LV_ALIGN_BOTTOM_MID, 0, -10);
+
+    zvp_ui_shell_set_submode(&rt->ui, true);
+    s_lpv.photo_cnt = zvp_hw_list_live_jpgs(s_lpv.photo_list, ZVP_LIVE_PV_MAX_JPGS);
+    if (s_lpv.photo_cnt > 0) {
+        lpv_load_idx(rt, 0);
+    } else {
+        lpv_sync_ui();
+    }
+}
+
+#endif /* ZVP_FEAT_LIVE_PHOTO */
+#if ZVP_FEAT_LIVE_PHOTO
+static void on_live_sub_press(void *ud)
+{
+    int r = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_tools.live_rows[r].row);
+    if (r == 0) {
+        (void)zvp_live_photo_toggle(&rt->live_photo);
+        zvp_ui_refresh(&rt->ui);
+    } else if (r == 2) {
+        lpv_open(rt);
+    }
+}
+
+static void on_live_sub_cycle(int delta, void *ud)
+{
+    int r = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || r != 1) return;
+    (void)delta;
+    zvp_ui_set_focus_obj(&rt->ui, s_tools.live_rows[1].row);
+    (void)zvp_live_photo_cycle_preset(&rt->live_photo);
+    zvp_ui_refresh(&rt->ui);
+}
+#endif
 
 #if ZVP_FEAT_ZOOM_LEVER
 static void on_abz_sub_press(void *ud)
@@ -550,7 +914,9 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
                  ZVP_TR("A-B 自动变焦", "A-B Zooming", "Thu phóng A-B", "A-B ズーム", "ซูม A-B", "Zoom A-B", "A-B 自動變焦"),
                  ZVP_TR("Optical / Clear Image / Digital 平滑往返", "Optical / Clear Image / Digital transition", "Optical / Clear Image / Digital mượt mà", "光学 / 全画素 / デジタル 自動遷移", "Optical / Clear Image / Digital อัตโนมัติ", "Transisi Optical / Clear Image / Digital", "Optical / Clear Image / Digital 平滑往返"),
                  true, false, true);
+#endif
 
+#if ZVP_FEAT_RACK_FOCUS
     add_tool_row(ZVP_TOOL_KIND_AB_FOCUS,
                  ZVP_TR("A-B 自动拉焦", "A-B Focus", "Lấy nét A-B", "A-B フォーカス", "ดึงโฟกัส A-B", "Fokus A-B", "A-B 自動拉焦"),
                  ZVP_TR("在 A / B 两点焦点之间平滑自动切换", "Smooth automated rack focus between A & B", "Chuyển điểm nét mượt mà giữa A & B", "A / B 2点間の滑らかな自動フォーカス送り", "สลับจุดโฟกัส A และ B อัตโนมัติ", "Perpindahan fokus mulus A & B", "在 A / B 兩點焦點之間平滑自動切換"),
@@ -576,6 +942,13 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
                  ZVP_TR("实时双重曝光", "Double Exposure", "Phơi kép", "多重露光", "ถ่ายภาพซ้อน", "Eksposur Ganda", "即時雙重曝光"),
                  ZVP_TR("带实时半透明叠影构图的机内双重曝光", "Live ghost overlay dual-shot blend", "Chồng ảnh kép với lớp xem trước trực tiếp", "ガイド透視付きの機内多重露光合成", "ถ่ายภาพซ้อนพร้อมภาพตัวอย่างสด", "Eksposur ganda dengan lapisan pratinjau", "帶即時疊影構圖的雙重曝光"),
                  false, true, true);
+#endif
+
+#if ZVP_FEAT_LIVE_PHOTO
+    add_tool_row(ZVP_TOOL_KIND_LIVE_PHOTO,
+                 ZVP_TR("实况照片", "Live Photo", "Ảnh Live", "ライブフォト", "ภาพ Live", "Foto Live", "實況照片"),
+                 ZVP_TR("按录影键拍动态封面并封装 Motion Photo", "Auto-stop HD clip & bundle Motion Photo JPG", "Tự dừng quay HD & đóng gói Motion Photo", "HD自動停止でモーションフォト生成", "หยุดถ่าย HD อัตโนมัติเป็น Motion Photo", "Rekam HD singkat jadi Motion Photo JPG", "按錄影鍵自動封裝 Motion Photo"),
+                 true, false, true);
 #endif
 
 #if ZVP_FEAT_SOUND
@@ -625,6 +998,8 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
     s_tools.abz_status_box = zvp_ui_v2_make_sub_status(s_tools.sub_abz, &s_tools.abz_status_lbl);
     lv_obj_add_flag(s_tools.sub_abz, LV_OBJ_FLAG_HIDDEN);
 
+#endif
+#if ZVP_FEAT_RACK_FOCUS
     /* A-B Focus */
     s_tools.sub_rack = zvp_ui_make_panel(page, 0, 0, 640, 397, 0);
     lv_obj_set_style_border_width(s_tools.sub_rack, 0, 0);
@@ -697,6 +1072,29 @@ static void tools_build(zvp_ui_t *ui, lv_obj_t *page)
                           NULL, ZVP_UI_SUBROW_ACTION, false, on_snd_sub_press, NULL, (void *)3, &s_tools.snd_rows[3]);
     s_tools.snd_status_box = zvp_ui_v2_make_sub_status(s_tools.sub_snd, &s_tools.snd_status_lbl);
     lv_obj_add_flag(s_tools.sub_snd, LV_OBJ_FLAG_HIDDEN);
+#endif
+
+#if ZVP_FEAT_LIVE_PHOTO
+    s_tools.sub_live = zvp_ui_make_panel(page, 0, 0, 640, 397, 0);
+    lv_obj_set_style_border_width(s_tools.sub_live, 0, 0);
+    (void)zvp_ui_v2_subhead_create(s_tools.sub_live,
+                                   ZVP_TR("实况照片", "Live Photo", "Ảnh Live", "ライブフォト", "ภาพ Live", "Foto Live", "實況照片"),
+                                   on_tool_sub_back, NULL, &s_tools.btn_live_back, NULL);
+    lv_obj_t *lv_list = zvp_ui_v2_list_create(s_tools.sub_live, 0, 45, 640, 304, 6, false);
+    zvp_ui_v2_make_subrow(lv_list,
+                          ZVP_TR("启用实况照片封装", "Enable Live Photo", "Bật ảnh Live", "ライブフォト有効化", "เปิดใช้งานภาพ Live", "Aktifkan Foto Live", "啟用實況照片封裝"),
+                          ZVP_TR("自动切至 XAVC S HD · 按录影键自动停录封包", "Auto-switches to XAVC S HD · auto-stop Motion Photo", "Tự chuyển HD · dừng ghi tự đóng gói", "HDへ自動切替・停止時にJPG+MP4統合", "สลับ HD อัตโนมัติ และบันทึกภาพเคลื่อนไหว", "Otomatis mode HD & paketkan Motion Photo", "自動切換 HD 並封裝動態相片"),
+                          ZVP_UI_SUBROW_SWITCH, false, on_live_sub_press, NULL, (void *)0, &s_tools.live_rows[0]);
+    zvp_ui_v2_make_subrow(lv_list,
+                          ZVP_TR("实况拍摄时长", "Clip Duration", "Thời lượng", "撮影時間", "ความยาวคลิป", "Durasi Klip", "實況拍攝時長"),
+                          ZVP_TR("达到设定时长后自动停止录制", "Recording stops automatically at preset limit", "Tự động dừng sau thời gian chọn", "設定時間で自動停止します", "หยุดบันทึกอัตโนมัติเมื่อครบเวลา", "Berhenti otomatis sesuai batas waktu", "達設定時長自動停止錄製"),
+                          ZVP_UI_SUBROW_CYCLE, false, NULL, on_live_sub_cycle, (void *)1, &s_tools.live_rows[1]);
+    zvp_ui_v2_make_subrow(lv_list,
+                          ZVP_TR("预览实况封面", "Preview Live Cover", "Xem ảnh bìa Live", "カバー写真プレビュー", "ดูภาพปก Live", "Pratinjau Sampul Live", "預覽實況封面"),
+                          ZVP_TR("全屏浏览 ZVP/LIVE/ 已生成的静态封面", "Browse generated Motion Photo covers in ZVP/LIVE/", "Xem toàn màn hình các ảnh bìa Live", "生成済みライブカバーを全画面表示", "ดูภาพปกที่สร้างไว้แบบเต็มจอ", "Lihat sampul Motion Photo di ZVP/LIVE/", "全螢幕瀏覽已生成的實況封面"),
+                          ZVP_UI_SUBROW_ACTION, false, on_live_sub_press, NULL, (void *)2, &s_tools.live_rows[2]);
+    s_tools.live_status_box = zvp_ui_v2_make_sub_status(s_tools.sub_live, &s_tools.live_status_lbl);
+    lv_obj_add_flag(s_tools.sub_live, LV_OBJ_FLAG_HIDDEN);
 #endif
 
 #if ZVP_FEAT_FILE_SHARE
@@ -786,7 +1184,7 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             zvp_ui_v2_set_sub_status(s_tools.abz_status_box, s_tools.abz_status_lbl, st,
                                      rt->abz_running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
         }
-
+#if ZVP_FEAT_RACK_FOCUS
         char da[16], db[16], dcur[16], rsub[96];
         zvp_ui_rack_fmt_dist(rt->rack_a_fd, rt->rack_a_valid, da, sizeof(da));
         zvp_ui_rack_fmt_dist(rt->rack_b_fd, rt->rack_b_valid, db, sizeof(db));
@@ -813,6 +1211,7 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             zvp_ui_v2_set_sub_status(s_tools.rack_status_box, s_tools.rack_status_lbl, st,
                                      rt->rack_running ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL);
         }
+#endif
     }
 #endif
 
@@ -909,6 +1308,46 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     }
 #endif
 
+#if ZVP_FEAT_LIVE_PHOTO
+    {
+        bool lv_on = rt->live_photo.enabled;
+        char lv_desc[96];
+        zvp_ui_tone_t lv_tone = lv_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL;
+        if (rt->live_photo.hd_sync_rc == -ENOTSUP) {
+            snprintf(lv_desc, sizeof(lv_desc), "PAL 请先切到 HD");
+            lv_tone = ZVP_UI_TONE_AMBER;
+        } else if (rt->live_photo.hd_sync_rc == -EBUSY) {
+            snprintf(lv_desc, sizeof(lv_desc), "录像中无法切 HD");
+            lv_tone = ZVP_UI_TONE_AMBER;
+        } else if (rt->live_photo.hd_sync_rc < 0) {
+            snprintf(lv_desc, sizeof(lv_desc), "切 HD 失败 rc=%d", (int)rt->live_photo.hd_sync_rc);
+            lv_tone = ZVP_UI_TONE_AMBER;
+        } else if (rt->live_photo.created_count > 0u) {
+            snprintf(lv_desc, sizeof(lv_desc), "已封装 %u 张 · %s",
+                     (unsigned)rt->live_photo.created_count,
+                     zvp_live_preset_label(rt->live_photo.dur_preset));
+        } else if (lv_on) {
+            snprintf(lv_desc, sizeof(lv_desc), "HD 自动停录 · %s",
+                     zvp_live_preset_label(rt->live_photo.dur_preset));
+        } else {
+            snprintf(lv_desc, sizeof(lv_desc), "%s · %s",
+                     ZVP_TR("待命 (自动切 HD)", "Idle (auto HD)", "Chờ", "待機", "พร้อม", "Siaga", "待命"),
+                     zvp_live_preset_label(rt->live_photo.dur_preset));
+        }
+        zvp_ui_v2_row_set(find_tool_row(ZVP_TOOL_KIND_LIVE_PHOTO), lv_on, false,
+                          zvp_live_preset_label(rt->live_photo.dur_preset), lv_tone, lv_desc);
+        if (s_tools.sub_live) {
+            zvp_ui_v2_subrow_set(&s_tools.live_rows[0], lv_on, false, NULL, ZVP_UI_TONE_GREEN, NULL);
+            zvp_ui_v2_subrow_set(&s_tools.live_rows[1], false, false,
+                                 zvp_live_preset_label(rt->live_photo.dur_preset), ZVP_UI_TONE_AMBER, NULL);
+            zvp_ui_v2_subrow_set(&s_tools.live_rows[2], false, false,
+                                 ZVP_TR("预览", "Preview", "Xem", "確認", "ดูภาพ", "Lihat", "預覽"),
+                                 ZVP_UI_TONE_AMBER, NULL);
+            zvp_ui_v2_set_sub_status(s_tools.live_status_box, s_tools.live_status_lbl, lv_desc, lv_tone);
+        }
+    }
+#endif
+
 #if ZVP_FEAT_FILE_SHARE
     {
         bool sh_ready = (rt->share.state == ZVP_SHARE_READY);
@@ -961,11 +1400,31 @@ static void tools_sync_overlay(zvp_ui_t *ui, const zvp_runtime_t *rt)
 
 static bool tools_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask)
 {
+#if ZVP_FEAT_LIVE_PHOTO
+    if (s_lpv.open) {
+        if (act_mask & (ZVP_ACT_CLOSE_MENU | ZVP_ACT_NAV_ENTER)) {
+            lpv_close();
+            zvp_ui_refresh(ui);
+            return true;
+        }
+        if (act_mask & (ZVP_ACT_NAV_LEFT | ZVP_ACT_DIAL_PREV | ZVP_ACT_NAV_UP)) {
+            lpv_switch(rt, -1);
+            return true;
+        }
+        if (act_mask & (ZVP_ACT_NAV_RIGHT | ZVP_ACT_DIAL_NEXT | ZVP_ACT_NAV_DOWN)) {
+            lpv_switch(rt, 1);
+            return true;
+        }
+        return true;
+    }
+#endif
 #if ZVP_FEAT_ZOOM_LEVER
     if (s_tools.submode == ZVP_TOOL_SUB_AB_ZOOM) {
         return zvp_ui_v2_sub_on_key(ui, s_tools.btn_abz_back, s_tools.abz_rows, 6,
                                     act_mask, tools_exit_to_main);
     }
+#endif
+#if ZVP_FEAT_RACK_FOCUS
     if (s_tools.submode == ZVP_TOOL_SUB_AB_FOCUS) {
         return zvp_ui_v2_sub_on_key(ui, s_tools.btn_rack_back, s_tools.rack_rows, 5,
                                     act_mask, tools_exit_to_main);
@@ -992,6 +1451,12 @@ static bool tools_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act
                                     act_mask, tools_exit_to_main);
     }
 #endif
+#if ZVP_FEAT_LIVE_PHOTO
+    if (s_tools.submode == ZVP_TOOL_SUB_LIVE) {
+        return zvp_ui_v2_sub_on_key(ui, s_tools.btn_live_back, s_tools.live_rows, 3,
+                                    act_mask, tools_exit_to_main);
+    }
+#endif
 #if ZVP_FEAT_FILE_SHARE
     if (s_tools.submode == ZVP_TOOL_SUB_SHARE) {
         return zvp_ui_share_subpage_on_key(ui, rt, act_mask);
@@ -1013,6 +1478,9 @@ static bool tools_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask)
 static void tools_on_leave(zvp_ui_t *ui, zvp_runtime_t *rt)
 {
     (void)rt;
+#if ZVP_FEAT_LIVE_PHOTO
+    lpv_close();
+#endif
 #if ZVP_FEAT_FOCUS_BRACKET
     zvp_ui_fb_reset_state();
 #endif
@@ -1029,6 +1497,9 @@ static void tools_on_leave(zvp_ui_t *ui, zvp_runtime_t *rt)
 
 static void tools_reset_state(void)
 {
+#if ZVP_FEAT_LIVE_PHOTO
+    lpv_close();
+#endif
     s_tools.submode = ZVP_TOOL_SUB_MAIN;
     s_tools.last_main_focus = (s_tools.main_count > 0) ? s_tools.main_rows[0].row : NULL;
 #if ZVP_FEAT_FOCUS_BRACKET

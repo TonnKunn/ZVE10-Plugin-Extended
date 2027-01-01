@@ -20,7 +20,7 @@ typedef int (*fn_pt_attr_setstack_t)(pthread_attr_t *, size_t);
 typedef int (*fn_pt_attr_destroy_t)(pthread_attr_t *);
 #endif
 
-#define ZVP_SHARE_SUB_ROW_COUNT 7
+#define ZVP_SHARE_SUB_ROW_COUNT 8
 
 typedef struct zvp_share_ui_ctx {
     lv_obj_t *sub_win;
@@ -338,11 +338,11 @@ static void share_ap_rebuild_list(const zvp_runtime_t *rt)
             } else {
                 zvp_ui_set_label_if_changed(
                     s_sh.ap_lbl_hint,
-                    ZVP_TR("点击右上「扫描」搜寻路由器，或点「导入SD」读取 zvp_wifi.conf",
-                           "Tap Scan to find routers, or Import SD for zvp_wifi.conf",
+                    ZVP_TR("点击右上「扫描」搜寻路由器，或点「导入SD」读取 ZVP/CONFIG/WIFI.CNF",
+                           "Tap Scan to find routers, or Import SD for ZVP/CONFIG/WIFI.CNF",
                            "Chạm Quét để tìm Wi-Fi hoặc Nhập SD",
                            "右上の「スキャン」または「SD読込」を選択",
-                           "แตะสแกนเพื่อหาเราเตอร์ หรือนำเข้า SD", "Ketuk Pindai untuk cari router, atau Muat SD untuk zvp_wifi.conf", "點選右上「掃描」搜尋路由器，或點「匯入SD」讀取 zvp_wifi.conf"));
+                           "แตะสแกนเพื่อหาเราเตอร์ หรือนำเข้า SD", "Ketuk Pindai untuk cari router, atau Muat SD untuk ZVP/CONFIG/WIFI.CNF", "點選右上「掃描」搜尋路由器，或點「匯入SD」讀取 ZVP/CONFIG/WIFI.CNF"));
             }
             zvp_ui_set_hidden_if_changed(s_sh.ap_lbl_hint, false);
         }
@@ -459,11 +459,11 @@ static void on_ap_sd_clicked(lv_event_t *e)
     } else if (s_sh.ap_lbl_hint) {
         zvp_ui_set_label_if_changed(
             s_sh.ap_lbl_hint,
-            ZVP_TR("未在 SD 卡找到 zvp_wifi.conf (ssid=/psk=)",
-                   "No zvp_wifi.conf found on SD card",
-                   "Không thấy zvp_wifi.conf trên SD",
-                   "SDに zvp_wifi.conf がありません",
-                   "ไม่พบ zvp_wifi.conf บน SD", "zvp_wifi.conf tidak ada di SD", "未在 SD 卡找到 zvp_wifi.conf (ssid=/psk=)"));
+            ZVP_TR("未找到 ZVP/CONFIG/WIFI.CNF (ssid=/psk=)",
+                   "No ZVP/CONFIG/WIFI.CNF on SD card",
+                   "Không thấy ZVP/CONFIG/WIFI.CNF trên SD",
+                   "SDに ZVP/CONFIG/WIFI.CNF がありません",
+                   "ไม่พบ ZVP/CONFIG/WIFI.CNF บน SD", "ZVP/CONFIG/WIFI.CNF tidak ada di SD", "未找到 ZVP/CONFIG/WIFI.CNF (ssid=/psk=)"));
         zvp_ui_set_hidden_if_changed(s_sh.ap_lbl_hint, false);
     }
 }
@@ -726,6 +726,15 @@ static void on_ftp_auto_clicked(lv_event_t *e)
     zvp_ui_refresh(&rt->ui);
 }
 
+static void on_auto_start_clicked(lv_event_t *e)
+{
+    (void)e;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt) return;
+    (void)zvp_share_toggle_auto_start(&rt->share);
+    zvp_ui_refresh(&rt->ui);
+}
+
 static void on_ftp_push_clicked(lv_event_t *e)
 {
     (void)e;
@@ -746,7 +755,8 @@ static void on_sh_sub_press(void *ud)
     case 2: on_router_clicked(NULL); break;
     case 4: on_qr_clicked(NULL); break;
     case 5: on_ftp_auto_clicked(NULL); break;
-    case 6: on_ftp_push_clicked(NULL); break;
+    case 6: on_auto_start_clicked(NULL); break;
+    case 7: on_ftp_push_clicked(NULL); break;
     default: break;
     }
 }
@@ -859,8 +869,14 @@ void zvp_ui_share_subpage_build(zvp_ui_t *ui, lv_obj_t *page,
 
     zvp_ui_v2_make_subrow(
         list,
+        ZVP_TR("开机自启", "Auto Start", "Tự khởi động", "起動時自動ON", "เปิดอัตโนมัติ", "Mulai Oto", "開機自啟"),
+        ZVP_TR("开机后自动开启无线共享服务", "Auto-enable Wireless Share on boot", "Tự bật chia sẻ khi mở máy", "起動時に無線共有を自動で有効化", "เปิดแชร์ไฟล์อัตโนมัติเมื่อเปิดกล้อง", "Aktifkan Berbagi saat kamera nyala", "開機後自動開啟無線共享"),
+        ZVP_UI_SUBROW_SWITCH, true, on_sh_sub_press, NULL, (void *)6, &s_sh.rows[6]);
+
+    zvp_ui_v2_make_subrow(
+        list,
         ZVP_TR("立即推送待传照片", "Push Pending FTP", "Đẩy ảnh chờ lên FTP", "未送信写真をFTP送信", "ส่งภาพที่รอไป FTP ทันที", "Kirim Foto ke FTP", "立即推送待傳照片"),
-        "", ZVP_UI_SUBROW_ACTION, true, on_sh_sub_press, NULL, (void *)6, &s_sh.rows[6]);
+        "", ZVP_UI_SUBROW_ACTION, true, on_sh_sub_press, NULL, (void *)7, &s_sh.rows[7]);
 
     s_sh.status_box = zvp_ui_v2_make_sub_status(win, &s_sh.status_lbl);
 }
@@ -935,7 +951,10 @@ void zvp_ui_share_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     bool ftp_auto = (sh->cfg.ftp_enabled != 0u && sh->cfg.ftp_auto_push != 0u);
     zvp_ui_v2_subrow_set(&s_sh.rows[5], ftp_auto, false, NULL, ZVP_UI_TONE_GREEN, NULL);
 
-    zvp_ui_v2_subrow_set(&s_sh.rows[6], false, false,
+    bool auto_start = (sh->cfg.auto_start != 0u);
+    zvp_ui_v2_subrow_set(&s_sh.rows[6], auto_start, false, NULL, ZVP_UI_TONE_GREEN, NULL);
+
+    zvp_ui_v2_subrow_set(&s_sh.rows[7], false, false,
                          ZVP_TR("推送", "Push", "Đẩy", "送信", "ส่ง", "Kirim", "推送"),
                          ZVP_UI_TONE_GREEN, sh->ftp_status_text);
 

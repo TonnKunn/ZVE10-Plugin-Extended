@@ -24,6 +24,9 @@
 #if ZVP_FEAT_CRAW
 #include "zvp_craw.h"
 #endif
+#if ZVP_FEAT_BEAUTY_PROBE
+#include "zvp_beauty_probe.h"
+#endif
 
 #include <errno.h>
 
@@ -40,6 +43,9 @@ typedef enum {
 #if ZVP_FEAT_SAFETY_SHUTTER
     ZVP_IMG_SUB_SAFETY,
 #endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    ZVP_IMG_SUB_BEAUTY,
+#endif
 #if ZVP_ENABLE_RAW14_PATCH
     ZVP_IMG_SUB_RAW,
 #endif
@@ -51,6 +57,7 @@ typedef enum {
     ZVP_IMG_KIND_HIGHFPS,
     ZVP_IMG_KIND_EXTREC,
     ZVP_IMG_KIND_SAFETY,
+    ZVP_IMG_KIND_BEAUTY,
     ZVP_IMG_KIND_RAW14,
     ZVP_IMG_KIND_VMETA,
     ZVP_IMG_KIND_FLOG,
@@ -58,7 +65,7 @@ typedef enum {
     ZVP_IMG_KIND_RECLOCK,
 } zvp_img_row_kind_t;
 
-#define ZVP_IMG_MAX_MAIN_ROWS 10
+#define ZVP_IMG_MAX_MAIN_ROWS 11
 
 typedef struct zvp_imaging_ui_ctx {
     lv_obj_t           *page;
@@ -124,7 +131,9 @@ typedef struct zvp_imaging_ui_ctx {
 #if ZVP_FEAT_SAFETY_SHUTTER
     lv_obj_t           *sub_safety;
 #endif
-
+#if ZVP_FEAT_BEAUTY_PROBE
+    lv_obj_t           *sub_beauty;
+#endif
 #if ZVP_ENABLE_RAW14_PATCH
     lv_obj_t           *sub_raw;
     lv_obj_t           *btn_raw_back;
@@ -904,6 +913,11 @@ static lv_obj_t *imaging_initial_focus(void)
         return zvp_ui_safety_subpage_initial_focus();
     }
 #endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    if (s_img.submode == ZVP_IMG_SUB_BEAUTY) {
+        return zvp_ui_beauty_subpage_initial_focus();
+    }
+#endif
 #if ZVP_ENABLE_RAW14_PATCH
     if (s_img.submode == ZVP_IMG_SUB_RAW) {
         return s_img.raw_rows[0].row ? s_img.raw_rows[0].row : s_img.btn_raw_back;
@@ -946,6 +960,12 @@ static void imaging_enter_subpage(zvp_ui_t *ui, zvp_img_sub_t sub)
     if (s_img.sub_safety) {
         if (sub == ZVP_IMG_SUB_SAFETY) lv_obj_clear_flag(s_img.sub_safety, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_img.sub_safety, LV_OBJ_FLAG_HIDDEN);
+    }
+#endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    if (s_img.sub_beauty) {
+        if (sub == ZVP_IMG_SUB_BEAUTY) lv_obj_clear_flag(s_img.sub_beauty, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_img.sub_beauty, LV_OBJ_FLAG_HIDDEN);
     }
 #endif
 #if ZVP_ENABLE_RAW14_PATCH
@@ -1034,6 +1054,11 @@ static void on_main_row_press(void *ud)
 #if ZVP_FEAT_SAFETY_SHUTTER
     case ZVP_IMG_KIND_SAFETY:
         imaging_enter_subpage(&rt->ui, ZVP_IMG_SUB_SAFETY);
+        break;
+#endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    case ZVP_IMG_KIND_BEAUTY:
+        imaging_enter_subpage(&rt->ui, ZVP_IMG_SUB_BEAUTY);
         break;
 #endif
 #if ZVP_ENABLE_RAW14_PATCH
@@ -1683,6 +1708,13 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
                  false, true, true);
 #endif
 
+#if ZVP_FEAT_BEAUTY_PROBE
+    add_main_row(ZVP_IMG_KIND_BEAUTY,
+                 ZVP_TR("人像美颜", "Portrait Beauty", "Làm đẹp", "美肌", "บิวตี้", "Kecantikan", "人像美顏"),
+                 ZVP_TR("FC 拍前美肤预设 + 拍后自动修图工作台", "FC skin soften + post-shot retouch studio", "Làm mịn da FC + hậu kỳ ảnh chân dung", "FC美肌プリセット + 撮影後レタッチ", "ปรับผิว FC + สตูดิโอแต่งภาพหลังถ่าย", "Halus kulit FC + studio retouch", "FC 拍前美膚預設 + 拍後修圖工作台"),
+                 false, true, true);
+#endif
+
 #if ZVP_ENABLE_RAW14_PATCH
     add_main_row(ZVP_IMG_KIND_RAW14,
                  ZVP_TR("14-bit RAW 位深", "RAW Bit Depth", "Độ sâu bit RAW", "RAW ビット深度", "ความลึกบิต RAW", "Kedalaman Bit RAW", "14-bit RAW 位深"),
@@ -1882,6 +1914,19 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
         s_img.raw_rows[i].on_locked = on_raw_sub_locked;
     }
     lv_obj_add_flag(s_img.sub_raw, LV_OBJ_FLAG_HIDDEN);
+#endif
+
+#if ZVP_FEAT_BEAUTY_PROBE
+    /* 5. 二级子页：人像美颜 */
+    s_img.sub_beauty = lv_obj_create(page);
+    lv_obj_set_pos(s_img.sub_beauty, 0, 0);
+    lv_obj_set_size(s_img.sub_beauty, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_opa(s_img.sub_beauty, 0, 0);
+    lv_obj_set_style_border_width(s_img.sub_beauty, 0, 0);
+    lv_obj_set_style_pad_all(s_img.sub_beauty, 0, 0);
+    lv_obj_clear_flag(s_img.sub_beauty, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_img.sub_beauty, LV_OBJ_FLAG_HIDDEN);
+    zvp_ui_beauty_subpage_build(ui, s_img.sub_beauty, imaging_exit_to_main);
 #endif
 }
 
@@ -2337,6 +2382,23 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     }
 #endif
 
+#if ZVP_FEAT_BEAUTY_PROBE
+    {
+        zvp_ui_v2_row_t *r_bt = find_main_row(ZVP_IMG_KIND_BEAUTY);
+        char bt_sum[96];
+        bool bt_act = false;
+        zvp_ui_beauty_format_card_summary(bt_sum, sizeof(bt_sum), &bt_act);
+        for (int k = 0; bt_sum[k]; ++k) {
+            if (bt_sum[k] == '\n') bt_sum[k] = ' ';
+        }
+        zvp_ui_v2_row_set(r_bt, bt_act, false,
+                          bt_act ? ZVP_TR("已启用", "ON", "Bật", "有効", "เปิด", "Aktif", "已啟用")
+                                 : ZVP_TR("待命", "Ready", "Chờ", "待機", "พร้อม", "Siap", "待命"),
+                          bt_act ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, bt_sum);
+        zvp_ui_beauty_subpage_refresh(ui, rt);
+    }
+#endif
+
 #if ZVP_ENABLE_RAW14_PATCH
     {
         zvp_ui_v2_row_t *r_rw = find_main_row(ZVP_IMG_KIND_RAW14);
@@ -2530,6 +2592,15 @@ static bool imaging_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t a
         return zvp_ui_safety_subpage_on_key(ui, rt, act_mask);
     }
 #endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    if (s_img.submode == ZVP_IMG_SUB_BEAUTY) {
+        if (act_mask & ZVP_ACT_CLOSE_MENU) {
+            imaging_exit_to_main(ui);
+            return true;
+        }
+        return zvp_ui_beauty_subpage_on_key(ui, rt, act_mask);
+    }
+#endif
 #if ZVP_ENABLE_RAW14_PATCH
     if (s_img.submode == ZVP_IMG_SUB_RAW) {
         return zvp_ui_v2_sub_on_key(ui, s_img.btn_raw_back, s_img.raw_rows, 7,
@@ -2555,6 +2626,10 @@ static void imaging_on_leave(zvp_ui_t *ui, zvp_runtime_t *rt)
 #if ZVP_FEAT_SAFETY_SHUTTER
     zvp_ui_safety_reset_state();
 #endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    zvp_ui_beauty_reset_state();
+    zvp_beauty_probe_clear_overrides("page_leave");
+#endif
     if (s_img.submode != ZVP_IMG_SUB_MAIN) {
         imaging_enter_subpage(ui, ZVP_IMG_SUB_MAIN);
     }
@@ -2569,6 +2644,9 @@ static void imaging_reset_state(void)
 #endif
 #if ZVP_FEAT_SAFETY_SHUTTER
     zvp_ui_safety_reset_state();
+#endif
+#if ZVP_FEAT_BEAUTY_PROBE
+    zvp_ui_beauty_reset_state();
 #endif
 }
 

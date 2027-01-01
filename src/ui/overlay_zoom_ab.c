@@ -121,8 +121,8 @@ void zvp_ui_overlay_abz_build(zvp_ui_t *ui, lv_obj_t *scr)
     if (s_abz.built || !scr) return;
 
     s_abz.win = lv_obj_create(scr);
-    lv_obj_set_pos(s_abz.win, ZVP_RACK_HUD_X, ZVP_RACK_HUD_Y);
-    lv_obj_set_size(s_abz.win, ZVP_RACK_HUD_W, ZVP_RACK_HUD_H);
+    lv_obj_set_pos(s_abz.win, ZVP_ABZ_HUD_X, ZVP_ABZ_HUD_Y);
+    lv_obj_set_size(s_abz.win, ZVP_ABZ_HUD_W, ZVP_ABZ_HUD_H);
     lv_obj_clear_flag(s_abz.win, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_bg_color(s_abz.win, ZVP_COLOR_BG_BLACK, 0);
     lv_obj_set_style_bg_opa(s_abz.win, 170, 0);

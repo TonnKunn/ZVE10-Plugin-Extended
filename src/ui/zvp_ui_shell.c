@@ -412,8 +412,10 @@ void zvp_ui_build(zvp_ui_t *ui)
 #if ZVP_FEAT_PB_FOCUS
     zvp_ui_overlay_pb_focus_build(ui, ui->scr);
 #endif
-#if ZVP_FEAT_ZOOM_LEVER
+#if ZVP_FEAT_RACK_FOCUS
     zvp_ui_overlay_rack_build(ui, ui->scr);
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
     zvp_ui_overlay_abz_build(ui, ui->scr);
 #endif
     zvp_ui_overlay_status_build(ui, ui->scr);
@@ -497,9 +499,11 @@ void zvp_ui_refresh(zvp_ui_t *ui)
             rt->rack_msg_until_ms != 0u || rt->rack_running) {
             zvp_ui_overlay_status_refresh(ui, rt);
         }
+#if ZVP_FEAT_RACK_FOCUS
         if (rt->rack_hud_visible) {
             zvp_ui_overlay_rack_refresh(ui, rt);
         }
+#endif
         if (rt->abz_hud_visible) {
             zvp_ui_overlay_abz_refresh(ui, rt);
         }
@@ -685,14 +689,17 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #else
     bool show_awbl = false;
 #endif
-#if ZVP_FEAT_ZOOM_LEVER
+#if ZVP_FEAT_RACK_FOCUS
     bool show_rack = (!show_menu && !show_drawer && !pb_open && !show_pose && rt->rack_hud_visible);
+#else
+    bool show_rack = false;
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
     bool show_abz  = (!show_menu && !show_drawer && !pb_open && !show_pose && !show_rack && rt->abz_hud_visible);
     bool show_zfocus = (!show_menu && !show_drawer && !pb_open &&
                         (rt->zoom_focus_hud_until_ms != 0u ||
                          (!show_rack && (rt->rack_running || rt->rack_msg_until_ms != 0u))));
 #else
-    bool show_rack = false;
     bool show_abz  = false;
     bool show_zfocus = false;
 #endif
@@ -763,8 +770,10 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #if ZVP_FEAT_PB_FOCUS
                 zvp_ui_overlay_pb_focus_sync(ui, show_pb_focus, pb_x, pb_y, pb_w, pb_h);
 #endif
-#if ZVP_FEAT_ZOOM_LEVER
+#if ZVP_FEAT_RACK_FOCUS
                 zvp_ui_overlay_rack_sync(ui, show_rack);
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
                 zvp_ui_overlay_abz_sync(ui, show_abz);
 #endif
                 zvp_ui_overlay_status_sync(ui, show_status, rt);
@@ -783,8 +792,10 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #if ZVP_FEAT_PB_FOCUS
                 zvp_ui_overlay_pb_focus_sync(ui, show_pb_focus, pb_x, pb_y, pb_w, pb_h);
 #endif
-#if ZVP_FEAT_ZOOM_LEVER
+#if ZVP_FEAT_RACK_FOCUS
                 zvp_ui_overlay_rack_sync(ui, show_rack);
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
                 zvp_ui_overlay_abz_sync(ui, show_abz);
 #endif
                 zvp_ui_overlay_status_sync(ui, show_status, rt);
@@ -817,8 +828,10 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
                                               : (show_dexp_hud ? ZVP_DEXP_HUD_H : ZVP_FBRK_HUD_H));
 #if ZVP_FEAT_ZOOM_LEVER
         zvp_input_set_extra_float(&rt->input, 3u, show_rack || show_abz,
-                                  ZVP_RACK_HUD_X, ZVP_RACK_HUD_Y,
-                                  ZVP_RACK_HUD_W, ZVP_RACK_HUD_H);
+                                  show_rack ? ZVP_RACK_HUD_X : ZVP_ABZ_HUD_X,
+                                  show_rack ? ZVP_RACK_HUD_Y : ZVP_ABZ_HUD_Y,
+                                  show_rack ? ZVP_RACK_HUD_W : ZVP_ABZ_HUD_W,
+                                  show_rack ? ZVP_RACK_HUD_H : ZVP_ABZ_HUD_H);
 #else
         zvp_input_set_extra_float(&rt->input, 3u, false,
                                   ZVP_FBRK_HUD_X, ZVP_FBRK_HUD_Y,
@@ -856,8 +869,10 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
                                   ZVP_FB_HUD_W, ZVP_FB_HUD_H);
 #if ZVP_FEAT_ZOOM_LEVER
         zvp_input_set_extra_float(&rt->input, 3u, show_rack || show_abz,
-                                  ZVP_RACK_HUD_X, ZVP_RACK_HUD_Y,
-                                  ZVP_RACK_HUD_W, ZVP_RACK_HUD_H);
+                                  show_rack ? ZVP_RACK_HUD_X : ZVP_ABZ_HUD_X,
+                                  show_rack ? ZVP_RACK_HUD_Y : ZVP_ABZ_HUD_Y,
+                                  show_rack ? ZVP_RACK_HUD_W : ZVP_ABZ_HUD_W,
+                                  show_rack ? ZVP_RACK_HUD_H : ZVP_ABZ_HUD_H);
 #else
         zvp_input_set_extra_float(&rt->input, 3u, false,
                                   ZVP_FBRK_HUD_X, ZVP_FBRK_HUD_Y,
@@ -893,8 +908,10 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #if ZVP_FEAT_PB_FOCUS
             zvp_ui_overlay_pb_focus_sync(ui, false, 0, 0, 0, 0);
 #endif
-#if ZVP_FEAT_ZOOM_LEVER
+#if ZVP_FEAT_RACK_FOCUS
             zvp_ui_overlay_rack_sync(ui, false);
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
             zvp_ui_overlay_abz_sync(ui, false);
 #endif
             zvp_ui_overlay_status_sync(ui, false, rt);
@@ -910,8 +927,10 @@ void zvp_ui_sync_overlay(zvp_ui_t *ui)
 #if ZVP_FEAT_PB_FOCUS
             zvp_ui_overlay_pb_focus_sync(ui, false, 0, 0, 0, 0);
 #endif
-#if ZVP_FEAT_ZOOM_LEVER
+#if ZVP_FEAT_RACK_FOCUS
             zvp_ui_overlay_rack_sync(ui, false);
+#endif
+#if ZVP_FEAT_ZOOM_LEVER
             zvp_ui_overlay_abz_sync(ui, false);
 #endif
             zvp_ui_overlay_status_sync(ui, false, rt);

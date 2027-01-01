@@ -3,8 +3,24 @@
 #include "zvp_menu_touch.h"
 #endif
 
+/* ============================================================================
+ * 「操控」一级页（合并原「操控」与「自定义按键」，顶栏回归 5 页签）
+ *
+ * 主页（640x372，一屏 2×3 对称 Bento 卡片）：
+ *   上排 3 个入口卡：
+ *     1. 实体按键（菜单呼出键 + 10 个实体键长按 -> keymap 二级页）
+ *     2. Fn 组合键（徽章 + 开关按钮 + 设置联动 -> keymap 二级页）
+ *     3. 变焦拨杆（W/T 摘要 -> 拨杆与转盘二级页，含拨盘转向 / 跳过 S&Q）
+ *   下排 3 个直切开关卡：
+ *     4. 左滑滤镜抽屉
+ *     5. 右滑姿势引导
+ *     6. 原厂菜单触控
+ * ========================================================================== */
+
 typedef enum {
     ZVP_CTRL_SUB_HOME = 0,
+    ZVP_CTRL_SUB_LEVER,
+    ZVP_CTRL_SUB_KEYMAP,
 #if ZVP_FEAT_ZOOM_LEVER
     ZVP_CTRL_SUB_PICKER,
 #endif
@@ -15,8 +31,9 @@ typedef enum {
     ZVP_CTRL_ROW_ZOOM_T,
     ZVP_CTRL_ROW_MF_SPEED,
     ZVP_CTRL_ROW_DIAL_DIR,
-    ZVP_CTRL_ROW_DIAL_CENTER,
-    ZVP_CTRL_ROW_C1,
+    ZVP_CTRL_ROW_KEYMAP_KEYS,
+    ZVP_CTRL_ROW_KEYMAP_COMBO_SW,
+    ZVP_CTRL_ROW_KEYMAP_COMBO_CFG,
     ZVP_CTRL_ROW_FN_LONG,
     ZVP_CTRL_ROW_SKIP_SQ,
     ZVP_CTRL_ROW_EDGE_SWIPE,
@@ -24,7 +41,7 @@ typedef enum {
     ZVP_CTRL_ROW_NATIVE_TOUCH,
 } zvp_ctrl_row_kind_t;
 
-#define ZVP_CTRL_MAX_ROWS 11
+#define ZVP_CTRL_MAX_ROWS 12
 
 typedef struct zvp_ctrl_ui_ctx {
     zvp_ctrl_sub_t       submode;
@@ -80,7 +97,47 @@ static const char *zoom_focus_speed_ui_label(uint8_t speed)
 {
     return zvp_zoom_focus_speed_label(speed, ZVP_TR(ZVP_LABEL_ZH, ZVP_LABEL_EN, ZVP_LABEL_VI, ZVP_LABEL_JA, ZVP_LABEL_TH, ZVP_LABEL_ID, ZVP_LABEL_TW));
 }
+#endif
 
+static zvp_ui_v2_row_t *find_ctrl_row(zvp_ctrl_row_kind_t kind);
+
+static void ctrl_return_home(zvp_ui_t *ui, lv_obj_t *focus_target)
+{
+    s_ctrl.submode = ZVP_CTRL_SUB_HOME;
+    zvp_ui_keymap_subpage_hide();
+#if ZVP_FEAT_ZOOM_LEVER
+    if (s_ctrl.sub_picker) lv_obj_add_flag(s_ctrl.sub_picker, LV_OBJ_FLAG_HIDDEN);
+#endif
+    if (s_ctrl.main_list) lv_obj_clear_flag(s_ctrl.main_list, LV_OBJ_FLAG_HIDDEN);
+    zvp_ui_shell_set_submode(ui, false);
+    zvp_ui_refresh(ui);
+    if (focus_target) {
+        zvp_ui_set_focus_obj(ui, focus_target);
+    } else if (s_ctrl.last_main_focus) {
+        zvp_ui_set_focus_obj(ui, s_ctrl.last_main_focus);
+    } else if (s_ctrl.row_cnt > 0 && s_ctrl.rows[0].row) {
+        zvp_ui_set_focus_obj(ui, s_ctrl.rows[0].row);
+    }
+}
+
+static void on_keymap_exit(zvp_ui_t *ui, zvp_km_mode_t mode)
+{
+    zvp_ui_v2_row_t *r = find_ctrl_row((mode == ZVP_KM_MODE_COMBO) ? ZVP_CTRL_ROW_KEYMAP_COMBO_CFG : ZVP_CTRL_ROW_KEYMAP_KEYS);
+    ctrl_return_home(ui, r ? r->row : s_ctrl.last_main_focus);
+}
+
+static void ctrl_enter_keymap(zvp_ui_t *ui, zvp_km_mode_t mode)
+{
+    s_ctrl.submode = ZVP_CTRL_SUB_KEYMAP;
+    if (s_ctrl.main_list) lv_obj_add_flag(s_ctrl.main_list, LV_OBJ_FLAG_HIDDEN);
+#if ZVP_FEAT_ZOOM_LEVER
+    if (s_ctrl.sub_picker) lv_obj_add_flag(s_ctrl.sub_picker, LV_OBJ_FLAG_HIDDEN);
+#endif
+    zvp_ui_shell_set_submode(ui, true);
+    zvp_ui_keymap_subpage_open(ui, mode);
+}
+
+#if ZVP_FEAT_ZOOM_LEVER
 static void ctrl_enter_picker(zvp_ui_t *ui, uint8_t target)
 {
     s_ctrl.submode = ZVP_CTRL_SUB_PICKER;
@@ -157,20 +214,9 @@ static void cycle_zoom_focus_speed(zvp_ui_t *ui, zvp_runtime_t *rt, int delta)
     zvp_logf("ui zoom_focus_speed -> %u", (unsigned)rt->input.zoom_focus_speed);
     if (ui) zvp_ui_refresh(ui);
 }
-#endif /* ZVP_FEAT_ZOOM_LEVER */
+#endif
 
-static void trigger_c1_mode_toggle(zvp_runtime_t *rt, const char *src)
-{
-    if (!rt) return;
-    zvp_c1_mode_t next = (rt->input.c1_mode == ZVP_C1_MODE_LONG_PRESS)
-                             ? ZVP_C1_MODE_SHORT_EXCLUSIVE
-                             : ZVP_C1_MODE_LONG_PRESS;
-    zvp_input_set_c1_mode(&rt->input, next);
-    zvp_runtime_save_prefs();
-    zvp_logf("ui c1_mode(%s) -> %d", src ? src : "?", (int)next);
-    zvp_ui_refresh(&rt->ui);
-}
-
+/* ---- 业务触发 ---- */
 static void trigger_skip_sq_toggle(zvp_runtime_t *rt, const char *src)
 {
     if (!rt) return;
@@ -263,31 +309,30 @@ static void on_ctrl_row_press(void *ud)
     zvp_runtime_t *rt = zvp_runtime_get();
     if (!rt || idx < 0 || idx >= s_ctrl.row_cnt) return;
     if (s_ctrl.rows[idx].locked) return;
-
     s_ctrl.last_main_focus = s_ctrl.rows[idx].row;
     zvp_ui_set_focus_obj(&rt->ui, s_ctrl.rows[idx].row);
-
     switch (s_ctrl.row_kinds[idx]) {
 #if ZVP_FEAT_ZOOM_LEVER
-    case ZVP_CTRL_ROW_ZOOM_W:      ctrl_enter_picker(&rt->ui, 0u); break;
-    case ZVP_CTRL_ROW_ZOOM_T:      ctrl_enter_picker(&rt->ui, 1u); break;
-    case ZVP_CTRL_ROW_MF_SPEED:    cycle_zoom_focus_speed(&rt->ui, rt, 1); break;
-    case ZVP_CTRL_ROW_DIAL_DIR:    toggle_dial_option(rt, 0); break;
-    case ZVP_CTRL_ROW_DIAL_CENTER: toggle_dial_option(rt, 1); break;
+    case ZVP_CTRL_ROW_ZOOM_W:          ctrl_enter_picker(&rt->ui, 0u); break;
+    case ZVP_CTRL_ROW_ZOOM_T:          ctrl_enter_picker(&rt->ui, 1u); break;
+    case ZVP_CTRL_ROW_MF_SPEED:        cycle_zoom_focus_speed(&rt->ui, rt, 1); break;
+    case ZVP_CTRL_ROW_DIAL_DIR:        toggle_dial_option(rt, 0); break;
 #endif
-    case ZVP_CTRL_ROW_C1:          trigger_c1_mode_toggle(rt, "ctrl_row"); break;
+    case ZVP_CTRL_ROW_KEYMAP_KEYS:     ctrl_enter_keymap(&rt->ui, ZVP_KM_MODE_KEYS); break;
+    case ZVP_CTRL_ROW_KEYMAP_COMBO_SW: zvp_ui_keymap_toggle_combos(rt); zvp_ui_refresh(&rt->ui); break;
+    case ZVP_CTRL_ROW_KEYMAP_COMBO_CFG:ctrl_enter_keymap(&rt->ui, ZVP_KM_MODE_COMBO); break;
 #if ZVP_FEAT_PALETTE || ZVP_FEAT_LUT
-    case ZVP_CTRL_ROW_FN_LONG:     trigger_fn_long_cycle(rt, 1, "ctrl_row"); break;
+    case ZVP_CTRL_ROW_FN_LONG:         trigger_fn_long_cycle(rt, 1, "ctrl_row"); break;
 #endif
-    case ZVP_CTRL_ROW_SKIP_SQ:     trigger_skip_sq_toggle(rt, "ctrl_row"); break;
+    case ZVP_CTRL_ROW_SKIP_SQ:         trigger_skip_sq_toggle(rt, "ctrl_row"); break;
 #if ZVP_FEAT_LUT
-    case ZVP_CTRL_ROW_EDGE_SWIPE:  trigger_edge_swipe_toggle(rt, "ctrl_row"); break;
+    case ZVP_CTRL_ROW_EDGE_SWIPE:      trigger_edge_swipe_toggle(rt, "ctrl_row"); break;
 #endif
 #if ZVP_FEAT_POSE_GUIDE
-    case ZVP_CTRL_ROW_POSE_EDGE:   trigger_pose_edge_toggle(rt, "ctrl_row"); break;
+    case ZVP_CTRL_ROW_POSE_EDGE:       trigger_pose_edge_toggle(rt, "ctrl_row"); break;
 #endif
 #if ZVP_FEAT_NATIVE_TOUCH
-    case ZVP_CTRL_ROW_NATIVE_TOUCH:trigger_native_touch_toggle(rt, "ctrl_row"); break;
+    case ZVP_CTRL_ROW_NATIVE_TOUCH:    trigger_native_touch_toggle(rt, "ctrl_row"); break;
 #endif
     default: break;
     }
@@ -328,13 +373,12 @@ static void on_ctrl_row_locked(void *ud)
     zvp_ui_set_focus_obj(&rt->ui, s_ctrl.rows[idx].row);
     zvp_ui_v2_show_simple_lock(
         &rt->ui,
-        ZVP_TR("中键长按暂不可用", "Hold Center Unavailable", "Không khả dụng", "現在利用不可", "ไม่พร้อมใช้งาน", "Tidak Tersedia", "中鍵長按暫不可用"),
-        ZVP_TR("当前相机按键映射配置不支持中键回放穿透。", "Center-button replay pass-through is unavailable in this camera setup.", "Không hỗ trợ giữ nút giữa ở cấu hình máy hiện tại.", "現在のカメラ設定では中央長押し中継が利用できません。", "การตั้งค่ากล้องปัจจุบันไม่รองรับการกดกลางค้าง", "Tahan tombol tengah tidak tersedia di konfigurasi ini.", "目前相機按鍵組態不支援中鍵穿透。"),
-        ZVP_TR("1. 请改用“变焦拨杆 W / T 端”映射 Mode Dial。", "1. Map Mode Dial to Zoom Lever W or T above instead.", "1. Hãy gán Mode Dial vào cần zoom W / T ở trên.", "1. 上のズームレバー W/T へモードダイヤルを割当ててください。", "1. ใช้ก้านซูม W หรือ T เปิด Mode Dial ด้านบนแทน", "1. Petakan Mode Dial ke Tuas Zoom W / T di atas.", "1. 請改用變焦撥桿 W / T 映射 Mode Dial。"),
-        ZVP_TR("2. 确保 Sony 原厂菜单未禁用中键自定义。", "2. Check Sony menu Center Button custom settings.", "2. Kiểm tra tùy chỉnh nút giữa trong Menu máy.", "2. 本体のカスタマイズ設定もご確認ください。", "2. ตรวจสอบการตั้งค่าปุ่มกลางในเมนู Sony", "2. Periksa pengaturan tombol tengah di menu Sony.", "2. 確認原廠選單中鍵自訂設定。"),
-        ZVP_TR("提示: 虚拟模式拨盘仍可通过变焦拨杆稳定呼出。", "Note: Virtual Mode Dial remains available via Zoom Lever mapping.", "Lưu ý: Vẫn có thể mở Mode Dial qua cần zoom.", "注意: 仮想ダイヤルはズームレバー割当で常時利用可能です。", "หมายเหตุ: ยังสามารถเรียกวงแหวนโหมดผ่านก้านซูมได้", "Catatan: Mode Dial tetap tersedia lewat Tuas Zoom.", "提示: 仍可透過變焦撥桿呼出虛擬轉盤。"));
+        ZVP_TR("Fn 键长按已由组合键接管", "Fn Held by Fn Key Combos", "Fn đang dùng cho tổ hợp phím", "Fn長押しは連動機能で占有中", "ปุ่ม Fn ถูกใช้โดยคีย์ลัดผสม", "Fn Dipakai Kombinasi Fn", "Fn 長按已由組合鍵接管"),
+        ZVP_TR("开启「Fn 组合键联动」时，Fn 仅作为组合修饰键使用。", "While Fn Key Combos is ON, Fn acts as modifier so quick Fn long-press is paused.", "Khi bật tổ hợp phím Fn, giữ Fn chỉ dùng để kích hoạt tổ hợp.", "Fn連動が有効の間、Fnキー単体の長押しは一時停止します。", "เมื่อเปิดคีย์ลัด Fn ปุ่ม Fn จะใช้สำหรับกดร่วมเท่านั้น", "Saat Kombinasi Fn aktif, tahan Fn dijeda.", "開啟 Fn 組合鍵時，Fn 僅作修飾鍵使用。"),
+        ZVP_TR("1. 若需使用原单键长按功能，请先关闭上方的「Fn 组合键联动」。", "1. Turn OFF Fn Key Combos above to restore standalone Fn long-press.", "1. Tắt Tổ hợp phím Fn ở trên để dùng lại giữ Fn.", "1. 単体長押しを使うには上のFn連動をオフにしてください。", "1. ปิดคีย์ลัด Fn ด้านบนหากต้องการใช้การกด Fn ค้างเดี่ยว", "1. Matikan Kombinasi Fn di atas untuk memakai tahan Fn.", "1. 關閉上方 Fn 組合鍵即可恢復單鍵長按。"),
+        ZVP_TR("2. 或在「配置 Fn 组合键」中绑定您常用的快捷动作。", "2. Or bind your quick tool in Configure Fn Combos above.", "2. Hoặc gán lệnh vào mục Cấu hình tổ hợp Fn ở trên.", "2. または「Fn連動動作を設定」へ割り当ててください。", "2. หรือตั้งค่าทางลัดในเมนูตั้งค่าคีย์ลัด Fn", "2. Atau atur pintasan lewat Atur Kombinasi Fn.", "2. 或在配置 Fn 組合鍵中綁定快捷動作。"),
+        ZVP_TR("提示: 开启组合键时可通过 Fn+W/T/C1/REC 触发工具。", "Note: Fn+W/T/C1/REC combos work while shooting.", "Lưu ý: Tổ hợp Fn hoạt động ngay khi đang ngắm chụp.", "注意: 連動中は撮影画面でFn連動が使えます。", "หมายเหตุ: ใช้คีย์ลัด Fn+W/T/C1/REC ได้ทันทีขณะถ่าย", "Catatan: Kombinasi Fn+W/T/C1/REC aktif saat memotret.", "提示: 組合鍵可直接觸發快捷功能。"));
 }
-
 static void add_ctrl_row(zvp_ctrl_row_kind_t kind, const char *title, const char *sub,
                          bool has_switch, bool has_pill, bool has_chevron)
 {
@@ -344,18 +388,41 @@ static void add_ctrl_row(zvp_ctrl_row_kind_t kind, const char *title, const char
     zvp_ui_v2_make_row(s_ctrl.main_list, title, sub, has_switch, has_pill, has_chevron,
                        true, on_ctrl_row_press, NULL, (void *)(intptr_t)idx,
                        &s_ctrl.rows[idx]);
-    if (kind == ZVP_CTRL_ROW_DIAL_CENTER) {
+    if (kind == ZVP_CTRL_ROW_FN_LONG) {
         s_ctrl.rows[idx].on_locked = on_ctrl_row_locked;
     }
 }
 
+static zvp_ui_v2_row_t *find_ctrl_row(zvp_ctrl_row_kind_t kind)
+{
+    for (int i = 0; i < s_ctrl.row_cnt; ++i) {
+        if (s_ctrl.row_kinds[i] == kind) return &s_ctrl.rows[i];
+    }
+    return NULL;
+}
+
+/* ---- 构建 ---- */
 static void control_build(zvp_ui_t *ui, lv_obj_t *page)
 {
-    (void)ui;
     memset(&s_ctrl, 0, sizeof(s_ctrl));
     s_ctrl.submode = ZVP_CTRL_SUB_HOME;
 
     s_ctrl.main_list = zvp_ui_v2_list_create(page, 0, 0, 640, 352, 8, true);
+
+    add_ctrl_row(ZVP_CTRL_ROW_KEYMAP_KEYS,
+                 ZVP_TR("实体按键与呼出键", "Hardware Keys & Wake", "Phím cứng & Bật menu", "物理キー / 呼出", "ปุ่มกด / เรียกเมนู", "Tombol Fisik & Menu", "實體按鍵與呼出鍵"),
+                 ZVP_TR("自定义各按键长按及插件菜单呼出键", "Remap hardware keys & menu wake hotkey", "Tùy chỉnh phím cứng & phím mở menu", "各キー長押しとメニュー呼出キー設定", "ปรับแต่งปุ่มกดและปุ่มเรียกเมนู", "Atur tombol fisik & tombol menu", "自訂按鍵與外掛呼出鍵"),
+                 false, false, true);
+
+    add_ctrl_row(ZVP_CTRL_ROW_KEYMAP_COMBO_SW,
+                 ZVP_TR("Fn 组合键联动", "Fn Key Combos", "Tổ hợp phím Fn", "Fn 連動ショートカット", "คีย์ลัดผสม Fn", "Kombinasi Tombol Fn", "Fn 組合鍵聯動"),
+                 ZVP_TR("按住 Fn + W / T / C1 / REC 触发快捷动作", "Hold Fn + W / T / C1 / REC shortcut combos", "Giữ Fn + W/T/C1/REC chạy lệnh nhanh", "Fn + W/T/C1/REC でショートカット起動", "กด Fn ค้าง + W/T/C1/REC", "Tahan Fn + W/T/C1/REC untuk pintasan", "按住 Fn 搭配快捷鍵"),
+                 true, false, false);
+
+    add_ctrl_row(ZVP_CTRL_ROW_KEYMAP_COMBO_CFG,
+                 ZVP_TR("配置 Fn 组合键", "Configure Fn Combos", "Cài đặt tổ hợp Fn", "Fn 連動動作を設定", "ตั้งค่าคีย์ลัด Fn", "Atur Kombinasi Fn", "配置 Fn 組合鍵"),
+                 ZVP_TR("选择 Fn+W / Fn+T / Fn+C1 / Fn+REC 动作", "Assign Fn+W, Fn+T, Fn+C1 & Fn+REC actions", "Gán hành động cho từng tổ hợp Fn", "Fn連動の各ショートカットを設定", "กำหนดการทำงานของคีย์ลัด Fn", "Pilih aksi setiap kombinasi Fn", "選擇 Fn 組合動作"),
+                 false, false, true);
 
 #if ZVP_FEAT_ZOOM_LEVER
     add_ctrl_row(ZVP_CTRL_ROW_ZOOM_W,
@@ -377,22 +444,12 @@ static void control_build(zvp_ui_t *ui, lv_obj_t *page)
                  ZVP_TR("虚拟拨盘旋转方向", "W / T Dial Direction", "Hướng xoay W / T", "仮想ダイヤル方向", "ทิศทางวงแหวน W / T", "Arah Putar W / T", "虛擬轉盤方向"),
                  ZVP_TR("调整 Mode Dial 模式拨盘翻页手势方向", "Swap Mode Dial W / T cycling order", "Đảo chiều lật Mode Dial", "モードダイヤル送り方向の切替", "สลับทิศทางการเลื่อน Mode Dial", "Balik arah Mode Dial W / T", "調整 Mode Dial 翻頁方向"),
                  false, true, false);
-
-    add_ctrl_row(ZVP_CTRL_ROW_DIAL_CENTER,
-                 ZVP_TR("中键长按替换模式", "Hold Center -> Mode Dial", "Giữ giữa -> Mode", "中央長押し -> モード", "กดกลาง -> Mode Dial", "Tahan Tengah -> Mode", "中鍵長按替換模式"),
-                 ZVP_TR("无视变焦状态直接呼出虚拟模式拨盘", "Open virtual P/A/S/M mode dial by holding Center", "Giữ nút giữa để mở vòng chọn chế độ", "中央長押しで仮想P/A/S/Mダイヤル", "กดกลางค้างเปิดวงแหวนโหมด P/A/S/M", "Tahan tombol tengah untuk dial mode", "中鍵長按開啟虛擬模式轉盤"),
-                 true, false, false);
 #endif
-
-    add_ctrl_row(ZVP_CTRL_ROW_C1,
-                 ZVP_TR("C1 呼出方式", "C1 Wake Gesture", "Cách bật bằng C1", "C1 呼び出し方式", "วิธีเรียกด้วยปุ่ม C1", "Pemicu Tombol C1", "C1 呼出方式"),
-                 ZVP_TR("长按 1 秒不冲突，短按更快打开", "Hold 1s preserves stock C1; Short Tap opens plugin directly", "Giữ 1s hoặc nhấn ngắn mở menu", "1秒長押し / 短押し専有", "กดค้าง 1 วิ หรือกดสั้น", "Tahan 1d / Tekan singkat", "長按 1 秒或短按呼出"),
-                 false, true, false);
 
 #if ZVP_FEAT_PALETTE || ZVP_FEAT_LUT
     add_ctrl_row(ZVP_CTRL_ROW_FN_LONG,
                  ZVP_TR("Fn 键长按功能", "Fn Long Press", "Giữ phím Fn", "Fn 長押し機能", "กดปุ่ม Fn ค้าง", "Tahan Tombol Fn", "Fn 鍵長按功能"),
-                 ZVP_TR("短按保持原厂 Fn，长按快速进工具", "Short Fn stays stock; long press opens quick tool", "Giữ Fn mở nhanh bộ lọc hoặc bảng màu", "長押しでフィルタ/パレットを開く", "กด Fn ค้างเปิดฟิลเตอร์หรือสี", "Tahan Fn untuk buka alat cepat", "長按 Fn 開啟快速工具"),
+                 ZVP_TR("Fn 组合键关闭时生效 (开启联动后暂停)", "Active when Fn Combos OFF (short Fn stays stock)", "Hoạt động khi tắt tổ hợp Fn", "Fn連動オフ時に有効", "ทำงานเมื่อปิดคีย์ลัด Fn", "Aktif saat Kombinasi Fn mati", "Fn 組合鍵關閉時生效"),
                  false, true, false);
 #endif
 
@@ -422,7 +479,8 @@ static void control_build(zvp_ui_t *ui, lv_obj_t *page)
                  true, false, false);
 #endif
 
-    /* Subpage: Unified Action Picker Grid (640x397) */
+    zvp_ui_keymap_subpage_build(ui, page, on_keymap_exit);
+
 #if ZVP_FEAT_ZOOM_LEVER
     s_ctrl.sub_picker = zvp_ui_make_panel(page, 0, 0, 640, 397, 0);
     lv_obj_set_style_border_width(s_ctrl.sub_picker, 0, 0);
@@ -515,8 +573,12 @@ static void control_build(zvp_ui_t *ui, lv_obj_t *page)
 
 static void control_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 {
-    (void)ui;
-    if (!rt || s_ctrl.row_cnt <= 0) return;
+    if (!rt) return;
+
+    char kl1[64], kl2[64], cline[64];
+    bool combo_en = false;
+    zvp_ui_keymap_format_summaries(rt, kl1, sizeof(kl1), kl2, sizeof(kl2),
+                                   cline, sizeof(cline), &combo_en);
 
 #if ZVP_FEAT_ZOOM_LEVER
     zvp_zoom_func_t wf = zoom_func_visible(rt->input.zoom_w_func)
@@ -553,23 +615,20 @@ static void control_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                   : ZVP_TR("W左/T右", "W-L/T-R", "W-T/T-P", "W左/T右", "Wซ้าย", "W-Kiri", "W左/T右"),
                               ZVP_UI_TONE_NEUTRAL, NULL);
             break;
-        case ZVP_CTRL_ROW_DIAL_CENTER: {
-            bool sup = zvp_bridge_center_replay_available();
-            bool lock = !rt->input.dial_center_enabled && !sup;
-            zvp_ui_v2_row_set(r, rt->input.dial_center_enabled, lock, NULL, ZVP_UI_TONE_GREEN,
-                              lock ? ZVP_TR("当前相机配置下不可用", "Unavailable on this camera setup", "Không khả dụng", "利用不可", "ไม่พร้อมใช้งาน", "Tidak tersedia", "目前不可用")
-                                   : ZVP_TR("无视变焦状态直接呼出虚拟模式拨盘", "Hold Center for P/A/S/M dial", "Giữ nút giữa chọn chế độ", "中央長押しで仮想ダイヤル", "กดกลางค้างเปิดวงแหวนโหมด", "Tahan tengah untuk dial mode", "長按中鍵開啟虛擬轉盤"));
-            break;
-        }
 #endif
-        case ZVP_CTRL_ROW_C1: {
-            bool excl = (rt->input.c1_mode == ZVP_C1_MODE_SHORT_EXCLUSIVE);
-            zvp_ui_v2_row_set(r, excl, false,
-                              excl ? ZVP_TR("短按", "Short Tap", "Nhấn ngắn", "短押し", "กดสั้น", "Singkat", "短按")
-                                   : ZVP_TR("长按 1s", "Hold 1s", "Giữ 1s", "1秒長押し", "กดค้าง 1 วิ", "Tahan 1d", "長按 1s"),
-                              excl ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_NEUTRAL, NULL);
+        case ZVP_CTRL_ROW_KEYMAP_KEYS: {
+            char ks[128];
+            if (kl2[0]) snprintf(ks, sizeof(ks), "%s · %s", kl1, kl2);
+            else snprintf(ks, sizeof(ks), "%s", kl1);
+            zvp_ui_v2_row_set(r, false, false, NULL, ZVP_UI_TONE_AMBER, ks);
             break;
         }
+        case ZVP_CTRL_ROW_KEYMAP_COMBO_SW:
+            zvp_ui_v2_row_set(r, combo_en, false, NULL, ZVP_UI_TONE_GREEN, NULL);
+            break;
+        case ZVP_CTRL_ROW_KEYMAP_COMBO_CFG:
+            zvp_ui_v2_row_set(r, combo_en, false, NULL, ZVP_UI_TONE_AMBER, cline);
+            break;
 #if ZVP_FEAT_PALETTE || ZVP_FEAT_LUT
         case ZVP_CTRL_ROW_FN_LONG: {
             const char *txt = ZVP_TR("关闭", "OFF", "Tắt", "切", "ปิด", "OFF", "關閉");
@@ -584,7 +643,7 @@ static void control_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                 tone = ZVP_UI_TONE_GREEN;
                 act = true;
             }
-            zvp_ui_v2_row_set(r, act, false, txt, tone, NULL);
+            zvp_ui_v2_row_set(r, act, combo_en, txt, tone, NULL);
             break;
         }
 #endif
@@ -617,6 +676,10 @@ static void control_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 #endif
         default: break;
         }
+    }
+
+    if (s_ctrl.submode == ZVP_CTRL_SUB_KEYMAP) {
+        zvp_ui_keymap_subpage_refresh(ui, rt);
     }
 
 #if ZVP_FEAT_ZOOM_LEVER
@@ -659,7 +722,9 @@ static lv_obj_t *control_initial_focus(void)
 
 static bool control_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask)
 {
-    (void)rt;
+    if (s_ctrl.submode == ZVP_CTRL_SUB_KEYMAP) {
+        return zvp_ui_keymap_subpage_on_key(ui, rt, act_mask);
+    }
 #if ZVP_FEAT_ZOOM_LEVER
     if (s_ctrl.submode == ZVP_CTRL_SUB_PICKER) {
         return zvp_ui_v2_grid_on_key(ui, s_ctrl.btn_pk_back,
@@ -683,19 +748,16 @@ static bool control_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask)
 static void control_on_leave(zvp_ui_t *ui, zvp_runtime_t *rt)
 {
     (void)rt;
-#if ZVP_FEAT_ZOOM_LEVER
     if (s_ctrl.submode != ZVP_CTRL_SUB_HOME) {
-        ctrl_exit_picker(ui);
+        ctrl_return_home(ui, s_ctrl.last_main_focus);
     }
-#else
-    (void)ui;
-#endif
 }
 
 static void control_reset_state(void)
 {
     s_ctrl.submode = ZVP_CTRL_SUB_HOME;
     s_ctrl.last_main_focus = (s_ctrl.row_cnt > 0) ? s_ctrl.rows[0].row : NULL;
+    zvp_ui_keymap_subpage_reset();
 }
 
 const zvp_ui_page_ops_t g_zvp_ui_page_control = {
