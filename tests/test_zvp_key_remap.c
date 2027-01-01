@@ -264,6 +264,7 @@ int main(void)
     /* --- 假色开关插件动作 (ZVP_RPF_FALSE_COLOR) --- */
     {
         zvp_key_remap_cfg_t fcfg;
+        zvp_remap_result_t r;
         zvp_key_remap_reset(&fcfg);
         fcfg.keys[ZVP_RK_C1].long_act = zvp_ract_plugin(ZVP_RPF_FALSE_COLOR);
         zvp_key_remap_set_combo_act(&fcfg, ZVP_COMBO_FN_W, zvp_ract_plugin(ZVP_RPF_FALSE_COLOR));

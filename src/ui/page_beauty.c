@@ -1410,27 +1410,7 @@ bool zvp_ui_beauty_subpage_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_
     if (!ui || !rt || !s_b.btn_fc_sw) return false;
 #if ZVP_NEED_IMG_CODEC
     if (s_st.open) {
-    #if ZVP_NEED_IMG_CODEC
-    if (s_b.editing_pr_idx >= 0 && s_b.editing_pr_idx < (int)ZVP_PR_PARAM_COUNT) {
-        int idx = s_b.editing_pr_idx;
-        if (act_mask & (ZVP_ACT_NAV_LEFT | ZVP_ACT_NAV_DOWN | ZVP_ACT_DIAL_PREV)) {
-            beauty_step_pr_param(rt, (uint32_t)idx, -1);
-            return true;
-        }
-        if (act_mask & (ZVP_ACT_NAV_RIGHT | ZVP_ACT_NAV_UP | ZVP_ACT_DIAL_NEXT)) {
-            beauty_step_pr_param(rt, (uint32_t)idx, 1);
-            return true;
-        }
-        if (act_mask & (ZVP_ACT_NAV_ENTER | ZVP_ACT_CLOSE_MENU)) {
-            if (s_b.pr_cards[idx]) zvp_ui_set_row_editing(s_b.pr_cards[idx], false);
-            s_b.editing_pr_idx = -1;
-            return true;
-        }
-        return true;
-    }
-#endif
-
-    if (act_mask & ZVP_ACT_CLOSE_MENU) {
+        if (act_mask & ZVP_ACT_CLOSE_MENU) {
             studio_close();
             zvp_ui_refresh(ui);
             return true;
