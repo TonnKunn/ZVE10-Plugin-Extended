@@ -818,6 +818,23 @@ bool zvp_ui_keymap_subpage_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_
 {
     lv_obj_t *cur = ui->focused_obj;
 
+    if (act_mask & ZVP_ACT_CLOSE_MENU) {
+        if (s_km.submode == KM_SUB_ACTION) {
+            if (s_km.editing_combo) return_to_combo(ui, 1 + (int)s_km.cur_combo);
+            else                    return_to_keys(ui, 1 + (int)s_km.cur_key);
+            return true;
+        }
+        if (s_km.submode == KM_SUB_MENUHK) {
+            return_to_keys(ui, 0);
+            return true;
+        }
+        if (s_km.submode == KM_SUB_KEYS || s_km.submode == KM_SUB_COMBO) {
+            exit_to_parent(ui);
+            return true;
+        }
+        return false;
+    }
+
     if (s_km.submode == KM_SUB_KEYS) {
         if (cur == s_km.btn_keys_back) {
             if (act_mask & (ZVP_ACT_NAV_ENTER | ZVP_ACT_NAV_LEFT)) exit_to_parent(ui);

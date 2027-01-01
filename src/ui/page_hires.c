@@ -2594,10 +2594,6 @@ static bool imaging_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t a
 #endif
 #if ZVP_FEAT_BEAUTY_PROBE
     if (s_img.submode == ZVP_IMG_SUB_BEAUTY) {
-        if (act_mask & ZVP_ACT_CLOSE_MENU) {
-            imaging_exit_to_main(ui);
-            return true;
-        }
         return zvp_ui_beauty_subpage_on_key(ui, rt, act_mask);
     }
 #endif

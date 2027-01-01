@@ -1303,11 +1303,16 @@ bool zvp_ui_beauty_subpage_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_
             beauty_step_fc_param(rt, (uint32_t)idx, 1, "key_edit");
             return true;
         }
-        if (act_mask & ZVP_ACT_NAV_ENTER) {
+        if (act_mask & (ZVP_ACT_NAV_ENTER | ZVP_ACT_CLOSE_MENU)) {
             zvp_ui_set_row_editing(s_b.fc_cells[idx].card, false);
             s_b.editing_idx = -1;
             return true;
         }
+        return true;
+    }
+
+    if (act_mask & ZVP_ACT_CLOSE_MENU) {
+        if (s_b.on_exit) s_b.on_exit(ui);
         return true;
     }
 
