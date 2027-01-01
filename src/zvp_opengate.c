@@ -621,11 +621,11 @@ int zvp_opengate_set_mode(zvp_opengate_ctx_t *ctx, zvp_opengate_mode_t mode)
                  (unsigned)written);
     } else if (mode == ZVP_OPENGATE_MODE_OG32_50P) {
         snprintf(ctx->status_msg, sizeof(ctx->status_msg),
-                 ZVP_TR("OpenGate 3:2 50p [实验] 已启用 (%u 位点)", "OpenGate 3:2 50p [Exp] ON (%u sites)", "Bat OpenGate 3:2 50p [Exp] (%u vi tri)", "OpenGate 3:2 50p [実験] 有効 (%u箇所)", "เปิด OpenGate 3:2 50p [ทดลอง] (%u จุด)", "OpenGate 3:2 50p [Exp] ON (%u titik)", "OpenGate 3:2 50p [實驗] 已啟用 (%u 位點)"),
+                 ZVP_TR("OpenGate 3:2 50p 已启用 (%u 位点)", "OpenGate 3:2 50p ON (%u sites)", "Bat OpenGate 3:2 50p (%u vi tri)", "OpenGate 3:2 50p 有効 (%u箇所)", "เปิด OpenGate 3:2 50p (%u จุด)", "OpenGate 3:2 50p ON (%u titik)", "OpenGate 3:2 50p 已啟用 (%u 位點)"),
                  (unsigned)written);
     } else if (mode == ZVP_OPENGATE_MODE_OG32_60P) {
         snprintf(ctx->status_msg, sizeof(ctx->status_msg),
-                 ZVP_TR("OpenGate 3:2 60p [实验] 已启用 (%u 位点)", "OpenGate 3:2 60p [Exp] ON (%u sites)", "Bat OpenGate 3:2 60p [Exp] (%u vi tri)", "OpenGate 3:2 60p [実験] 有効 (%u箇所)", "เปิด OpenGate 3:2 60p [ทดลอง] (%u จุด)", "OpenGate 3:2 60p [Exp] ON (%u titik)", "OpenGate 3:2 60p [實驗] 已啟用 (%u 位點)"),
+                 ZVP_TR("OpenGate 3:2 60p 已启用 (%u 位点)", "OpenGate 3:2 60p ON (%u sites)", "Bat OpenGate 3:2 60p (%u vi tri)", "OpenGate 3:2 60p 有効 (%u箇所)", "เปิด OpenGate 3:2 60p (%u จุด)", "OpenGate 3:2 60p ON (%u titik)", "OpenGate 3:2 60p 已啟用 (%u 位點)"),
                  (unsigned)written);
     } else {
         snprintf(ctx->status_msg, sizeof(ctx->status_msg),

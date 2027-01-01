@@ -2015,15 +2015,15 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     /* 2. Update Main rows & Subpages */
 #if ZVP_FEAT_HIRES
     {
-        static const char *const k_og_fps[5] = { "24p", "25p", "30p", "50p Exp", "60p Exp" };
+        static const char *const k_og_fps[5] = { "24p", "25p", "30p", "50p", "60p" };
         zvp_ui_v2_row_t *r_og = find_main_row(ZVP_IMG_KIND_OPENGATE);
         char sub[96];
         if (lock_og) {
             snprintf(sub, sizeof(sub), "%s", lock_reason);
         } else if (og_on) {
             const char *fps_s = (eff_og == ZVP_OPENGATE_MODE_BINNING_24P) ? "24p"
-                              : (eff_og == ZVP_OPENGATE_MODE_OG32_50P) ? "50p Exp"
-                              : (eff_og == ZVP_OPENGATE_MODE_OG32_60P) ? "60p Exp"
+                              : (eff_og == ZVP_OPENGATE_MODE_OG32_50P) ? "50p"
+                              : (eff_og == ZVP_OPENGATE_MODE_OG32_60P) ? "60p"
                               : ((s_img.og_fps == 1u) ? "25p" : "30p");
             uint8_t bd = (hires_on && (cur_res == 2u || cur_res == 3u)) ? cur_depth : s_img.og_depth;
             uint8_t bf = (hires_on && (cur_res == 2u || cur_res == 3u)) ? cur_fmt : s_img.og_fmt;
@@ -2044,13 +2044,13 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
             uint8_t fi = (s_img.og_fps < 5u) ? s_img.og_fps : 0u;
             const char *fps_s = k_og_fps[fi];
             const char *fps_desc = (fi >= 3u)
-                ? ZVP_TR("实验性: 需相机菜单先选 XAVC S HD 50p/60p",
-                         "Experimental: match Sony menu XAVC S HD 50p/60p",
-                         "Thu nghiem: chon XAVC S HD 50p/60p tren may",
-                         "実験機能: 本体側で XAVC S HD 50p/60p 選択",
-                         "ทดลอง: เลือก XAVC S HD 50p/60p บนกล้อง",
-                         "Eksperimental: pilih XAVC S HD 50p/60p di kamera",
-                         "實驗性: 需相機選單先選 XAVC S HD 50p/60p")
+                ? ZVP_TR("需相机菜单先选 XAVC S HD 50p/60p",
+                         "Match Sony menu XAVC S HD 50p/60p",
+                         "Chon XAVC S HD 50p/60p tren may",
+                         "本体側で XAVC S HD 50p/60p 選択",
+                         "เลือก XAVC S HD 50p/60p บนกล้อง",
+                         "Pilih XAVC S HD 50p/60p di kamera",
+                         "需相機選單先選 XAVC S HD 50p/60p")
                 : NULL;
             zvp_ui_v2_subrow_set(&s_img.og_rows[0], og_on, false, NULL, ZVP_UI_TONE_GREEN, NULL);
             zvp_ui_v2_subrow_set(&s_img.og_rows[1], false, false, fps_s,
