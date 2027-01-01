@@ -284,6 +284,9 @@ static void build_action_list(void)
         }
     }
     for (int i = 0; i < (int)ZVP_RPF_COUNT && s_km.act_cnt < KM_ACTION_MAX; ++i) {
+#if !ZVP_FEAT_COLOR_CAL
+        if (i == (int)ZVP_RPF_FALSE_COLOR) continue;
+#endif
         s_km.act_values[s_km.act_cnt++] = zvp_ract_plugin((zvp_remap_plugin_func_t)i);
     }
 }

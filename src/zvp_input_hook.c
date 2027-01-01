@@ -1566,6 +1566,11 @@ static bool process_fn_combo_key(zvp_input_state_t *st, uint32_t keycode,
     st->remap_state.long_fired[ZVP_RK_FN] = true;
     st->combo_drop_fn_defer = true;
 
+#if ZVP_FEAT_COLOR_CAL
+    if (rr.toggle_false_color) {
+        __atomic_add_fetch(&st->false_color_toggle_seq, 1u, __ATOMIC_RELEASE);
+    }
+#endif
     uint32_t out = remap_apply_plugin_act(st, rr.act_mask, true) | ZVP_ACT_CONSUME_SYS;
     if (rr.replay_keycode != 0u) {
         st->remap_replay_keycode = rr.replay_keycode;
@@ -1671,6 +1676,11 @@ uint32_t zvp_input_process_key(zvp_input_state_t *st,
             if (is_press && rr.consumed) {
                 st->remap_defer_press = true;
             }
+#if ZVP_FEAT_COLOR_CAL
+            if (rr.toggle_false_color) {
+                __atomic_add_fetch(&st->false_color_toggle_seq, 1u, __ATOMIC_RELEASE);
+            }
+#endif
             /* 插件功能动作：菜单/滤镜抽屉/调色盘/虚拟模式转盘需同步状态位再交给 entry 更新 UI */
             rr.act_mask = remap_apply_plugin_act(st, rr.act_mask, true);
             return rr.act_mask | (rr.consumed ? ZVP_ACT_CONSUME_SYS : ZVP_ACT_NONE);

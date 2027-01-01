@@ -277,8 +277,17 @@ static void tools_enter_subpage(zvp_ui_t *ui, zvp_tool_sub_t sub)
 #endif
 #if ZVP_FEAT_SOUND
     if (s_tools.sub_snd) {
-        if (sub == ZVP_TOOL_SUB_SOUND) lv_obj_clear_flag(s_tools.sub_snd, LV_OBJ_FLAG_HIDDEN);
-        else lv_obj_add_flag(s_tools.sub_snd, LV_OBJ_FLAG_HIDDEN);
+        if (sub == ZVP_TOOL_SUB_SOUND) {
+            if (rt && !rt->sound.scanned) {
+                zvp_sound_scan(&rt->sound);
+                if (rt->sound.selected_name[0]) {
+                    (void)zvp_sound_select_by_name(&rt->sound, rt->sound.selected_name);
+                }
+            }
+            lv_obj_clear_flag(s_tools.sub_snd, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_tools.sub_snd, LV_OBJ_FLAG_HIDDEN);
+        }
     }
 #endif
 #if ZVP_FEAT_FILE_SHARE
@@ -458,7 +467,8 @@ static void lpv_load_idx(zvp_runtime_t *rt, int idx)
     if (idx >= s_lpv.photo_cnt) idx = 0;
     s_lpv.idx = idx;
     if (s_lpv.lbl_status) {
-        zvp_ui_set_label_if_changed(s_lpv.lbl_status, "加载中...");
+        zvp_ui_set_label_if_changed(s_lpv.lbl_status,
+                                    ZVP_TR("加载中...", "Loading...", "Đang tải...", "読込中...", "กำลังโหลด...", "Memuat...", "載入中..."));
         lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_TEXT_SUB, 0);
     }
     lpv_free_bufs();
@@ -468,7 +478,8 @@ static void lpv_load_idx(zvp_runtime_t *rt, int idx)
     int rw = 0, rh = 0;
     if (!jbuf) {
         if (s_lpv.lbl_status) {
-            zvp_ui_set_label_if_changed(s_lpv.lbl_status, "内存不足");
+            zvp_ui_set_label_if_changed(s_lpv.lbl_status,
+                                        ZVP_TR("内存不足", "Out of Memory", "Thiếu RAM", "メモリ不足", "หน่วยความจำไม่พอ", "Memori Penuh", "記憶體不足"));
             lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
         }
         lpv_sync_ui();
@@ -515,11 +526,13 @@ static void lpv_load_idx(zvp_runtime_t *rt, int idx)
             lv_obj_invalidate(s_lpv.img);
             if (s_lpv.lbl_status) zvp_ui_set_label_if_changed(s_lpv.lbl_status, "");
         } else if (s_lpv.lbl_status) {
-            zvp_ui_set_label_if_changed(s_lpv.lbl_status, "内存不足");
+            zvp_ui_set_label_if_changed(s_lpv.lbl_status,
+                                        ZVP_TR("内存不足", "Out of Memory", "Thiếu RAM", "メモリ不足", "หน่วยความจำไม่พอ", "Memori Penuh", "記憶體不足"));
             lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
         }
     } else if (s_lpv.lbl_status) {
-        zvp_ui_set_label_if_changed(s_lpv.lbl_status, "加载失败");
+        zvp_ui_set_label_if_changed(s_lpv.lbl_status,
+                                    ZVP_TR("加载失败", "Load Failed", "Tải lỗi", "読込失敗", "โหลดไม่สำเร็จ", "Gagal Muat", "載入失敗"));
         lv_obj_set_style_text_color(s_lpv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
     }
     free(rgb);
@@ -610,7 +623,9 @@ static void lpv_open(zvp_runtime_t *rt)
     s_lpv.img = lv_image_create(stage);
     lv_obj_clear_flag(s_lpv.img, LV_OBJ_FLAG_CLICKABLE);
 
-    s_lpv.lbl_empty = zvp_ui_make_label(stage, "暂无实况照片，请先录制", &zvp_font_zh20, ZVP_COLOR_TEXT_SUB);
+    s_lpv.lbl_empty = zvp_ui_make_label(stage,
+                                        ZVP_TR("暂无实况照片，请先录制", "No Live Photos yet", "Chưa có ảnh Live Photo", "ライブフォトがありません", "ยังไม่มี Live Photo", "Belum ada Live Photo", "暫無實況照片"),
+                                        &zvp_font_zh20, ZVP_COLOR_TEXT_SUB);
     lv_obj_center(s_lpv.lbl_empty);
 
     lv_obj_t *b_back = lv_button_create(stage);
@@ -1314,20 +1329,26 @@ static void tools_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
         char lv_desc[96];
         zvp_ui_tone_t lv_tone = lv_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL;
         if (rt->live_photo.hd_sync_rc == -ENOTSUP) {
-            snprintf(lv_desc, sizeof(lv_desc), "PAL 请先切到 HD");
+            snprintf(lv_desc, sizeof(lv_desc), "%s",
+                     ZVP_TR("PAL 请先切到 HD", "PAL: Switch to HD first", "PAL: Chuyển sang HD", "PAL: 先にHDへ切替", "PAL: สลับเป็น HD ก่อน", "PAL: Pindah ke HD dulu", "PAL 請先切到 HD"));
             lv_tone = ZVP_UI_TONE_AMBER;
         } else if (rt->live_photo.hd_sync_rc == -EBUSY) {
-            snprintf(lv_desc, sizeof(lv_desc), "录像中无法切 HD");
+            snprintf(lv_desc, sizeof(lv_desc), "%s",
+                     ZVP_TR("录像中无法切 HD", "Busy recording, cannot switch HD", "Đang quay, không đổi được HD", "録画中はHD切替不可", "กำลังบันทึก เปลี่ยน HD ไม่ได้", "Sedang rekam, tdk bisa HD", "錄影中無法切 HD"));
             lv_tone = ZVP_UI_TONE_AMBER;
         } else if (rt->live_photo.hd_sync_rc < 0) {
-            snprintf(lv_desc, sizeof(lv_desc), "切 HD 失败 rc=%d", (int)rt->live_photo.hd_sync_rc);
+            snprintf(lv_desc, sizeof(lv_desc),
+                     ZVP_TR("切 HD 失败 rc=%d", "HD switch failed rc=%d", "Lỗi chuyển HD rc=%d", "HD切替失敗 rc=%d", "เปลี่ยน HD พลาด rc=%d", "Gagal ubah HD rc=%d", "切 HD 失敗 rc=%d"),
+                     (int)rt->live_photo.hd_sync_rc);
             lv_tone = ZVP_UI_TONE_AMBER;
         } else if (rt->live_photo.created_count > 0u) {
-            snprintf(lv_desc, sizeof(lv_desc), "已封装 %u 张 · %s",
+            snprintf(lv_desc, sizeof(lv_desc),
+                     ZVP_TR("已封装 %u 张 · %s", "Created %u clips · %s", "Đã tạo %u · %s", "%u 件作成 · %s", "สร้างแล้ว %u · %s", "Dibuat %u · %s", "已封裝 %u 張 · %s"),
                      (unsigned)rt->live_photo.created_count,
                      zvp_live_preset_label(rt->live_photo.dur_preset));
         } else if (lv_on) {
-            snprintf(lv_desc, sizeof(lv_desc), "HD 自动停录 · %s",
+            snprintf(lv_desc, sizeof(lv_desc),
+                     ZVP_TR("HD 自动停录 · %s", "HD auto-stop · %s", "HD tự dừng · %s", "HD自動停止 · %s", "HD หยุดอัตโนมัติ · %s", "HD stop otomatis · %s", "HD 自動停錄 · %s"),
                      zvp_live_preset_label(rt->live_photo.dur_preset));
         } else {
             snprintf(lv_desc, sizeof(lv_desc), "%s · %s",

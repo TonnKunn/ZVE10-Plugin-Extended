@@ -1545,7 +1545,11 @@ static void load_prefs_and_apply(void)
         g_rt.mini_widget_enabled = (cfg.mini_widget_enabled != 0u);
         cfg.sound_name[sizeof(cfg.sound_name) - 1u] = '\0';
         if (cfg.sound_name[0]) {
-            (void)zvp_sound_select_by_name(&g_rt.sound, cfg.sound_name);
+            if (g_rt.shutter_sound_enabled || g_rt.mini_widget_enabled) {
+                (void)zvp_sound_select_by_name(&g_rt.sound, cfg.sound_name);
+            } else {
+                snprintf(g_rt.sound.selected_name, sizeof(g_rt.sound.selected_name), "%s", cfg.sound_name);
+            }
         }
     }
 #endif
@@ -2146,7 +2150,7 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
     zvp_bridge_init_platform(&wops, &gops);
 
     static uint64_t s_last_gate_poll_ms = 0u;
-    if (s_last_gate_poll_ms != 0u && (now - s_last_gate_poll_ms) < 200u &&
+    if (s_last_gate_poll_ms != 0u && (now - s_last_gate_poll_ms) < 100u &&
         (now - g_rt.boot_start_ms) < 20000u) {
         return;
     }
@@ -4337,6 +4341,9 @@ static bool zoom_native_callback_blocked(uint32_t keycode)
 #endif
 #if !ZVP_FEAT_REC_LOCK
     if (f == ZVP_ZOOM_FUNC_AWB_LOCK) return false;
+#endif
+#if !ZVP_FEAT_COLOR_CAL
+    if (f == ZVP_ZOOM_FUNC_FALSE_COLOR) return false;
 #endif
     if (f == ZVP_ZOOM_FUNC_MODE_DIAL) {
         /* 拨盘未就绪（录像中/录制中/切换视图等）保留原厂变焦作为回退 */

@@ -88,7 +88,7 @@ on:
       feat_zoom_lever:
         description: "[操控] 变焦拨杆 W/T 重映射与虚拟模式拨盘"
         type: boolean
-        default: false
+        default: true
       feat_wifi5g:
         description: "[系统] 中国区 5GHz Wi-Fi 解锁"
         type: boolean

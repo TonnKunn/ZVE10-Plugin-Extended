@@ -107,7 +107,8 @@ static void dexp_preview_load_idx(zvp_runtime_t *rt, int idx)
     if (idx >= s_pv.photo_cnt) idx = 0;
     s_pv.idx = idx;
     if (s_pv.lbl_status) {
-        zvp_ui_set_label_if_changed(s_pv.lbl_status, "加载中...");
+        zvp_ui_set_label_if_changed(s_pv.lbl_status,
+                                    ZVP_TR("加载中...", "Loading...", "Đang tải...", "読込中...", "กำลังโหลด...", "Memuat...", "載入中..."));
         lv_obj_set_style_text_color(s_pv.lbl_status, ZVP_COLOR_TEXT_SUB, 0);
     }
     dexp_preview_free_bufs();
@@ -139,11 +140,13 @@ static void dexp_preview_load_idx(zvp_runtime_t *rt, int idx)
             lv_obj_invalidate(s_pv.img);
             if (s_pv.lbl_status) zvp_ui_set_label_if_changed(s_pv.lbl_status, "");
         } else if (s_pv.lbl_status) {
-            zvp_ui_set_label_if_changed(s_pv.lbl_status, "内存不足");
+            zvp_ui_set_label_if_changed(s_pv.lbl_status,
+                                        ZVP_TR("内存不足", "Out of Memory", "Thiếu RAM", "メモリ不足", "หน่วยความจำไม่พอ", "Memori Penuh", "記憶體不足"));
             lv_obj_set_style_text_color(s_pv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
         }
     } else if (s_pv.lbl_status) {
-        zvp_ui_set_label_if_changed(s_pv.lbl_status, "加载失败");
+        zvp_ui_set_label_if_changed(s_pv.lbl_status,
+                                    ZVP_TR("加载失败", "Load Failed", "Tải lỗi", "読込失敗", "โหลดไม่สำเร็จ", "Gagal Muat", "載入失敗"));
         lv_obj_set_style_text_color(s_pv.lbl_status, ZVP_COLOR_FOCUS_AMBER, 0);
     }
     free(rgb);
@@ -234,7 +237,7 @@ static void dexp_preview_open(zvp_runtime_t *rt)
     lv_obj_clear_flag(s_pv.img, LV_OBJ_FLAG_CLICKABLE);
 
     s_pv.lbl_empty = zvp_ui_make_label(stage,
-                                       "暂无双重曝光合成照片，请先拍摄",
+                                       ZVP_TR("暂无双重曝光合成照片，请先拍摄", "No Double Exposure photos yet", "Chưa có ảnh phơi sáng kép", "多重露光の写真がありません", "ยังไม่มีภาพซ้อน", "Belum ada foto eksposur ganda", "暫無雙重曝光合成照片"),
                                        &zvp_font_zh20, ZVP_COLOR_TEXT_SUB);
     lv_obj_center(s_pv.lbl_empty);
 
@@ -251,7 +254,9 @@ static void dexp_preview_open(zvp_runtime_t *rt)
     lv_obj_set_style_radius(b_back, 8, 0);
     lv_obj_set_style_pad_all(b_back, 0, 0);
     lv_obj_add_event_cb(b_back, on_pv_back_clicked, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *lb = zvp_ui_make_label(b_back, "返回", &zvp_font_zh18, ZVP_COLOR_WHITE);
+    lv_obj_t *lb = zvp_ui_make_label(b_back,
+                                     ZVP_TR("返回", "Back", "Về", "戻る", "กลับ", "Kembali", "返回"),
+                                     &zvp_font_zh18, ZVP_COLOR_WHITE);
     lv_obj_center(lb);
 
     /* 右上角浮层文件名与序号徽章 */
@@ -264,7 +269,9 @@ static void dexp_preview_open(zvp_runtime_t *rt)
     lv_obj_set_style_radius(badge_bg, 8, 0);
     lv_obj_set_style_pad_all(badge_bg, 0, 0);
     lv_obj_clear_flag(badge_bg, LV_OBJ_FLAG_CLICKABLE);
-    s_pv.lbl_badge = zvp_ui_make_label(badge_bg, "扫描合成照片中...", &zvp_font_zh18, ZVP_COLOR_WHITE);
+    s_pv.lbl_badge = zvp_ui_make_label(badge_bg,
+                                       ZVP_TR("扫描合成照片中...", "Scanning photos...", "Đang quét ảnh...", "写真スキャン中...", "กำลังสแกนภาพ...", "Memindai foto...", "掃描合成照片中..."),
+                                       &zvp_font_zh18, ZVP_COLOR_WHITE);
     lv_obj_set_pos(s_pv.lbl_badge, 12, 8);
     lv_obj_set_width(s_pv.lbl_badge, 356);
     lv_obj_set_style_text_align(s_pv.lbl_badge, LV_TEXT_ALIGN_RIGHT, 0);

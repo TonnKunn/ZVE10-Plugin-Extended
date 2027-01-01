@@ -30,6 +30,7 @@ typedef enum {
     ZVP_CTRL_ROW_ZOOM_W = 0,
     ZVP_CTRL_ROW_ZOOM_T,
     ZVP_CTRL_ROW_MF_SPEED,
+    ZVP_CTRL_ROW_VIRTUAL_DIAL,
     ZVP_CTRL_ROW_DIAL_DIR,
     ZVP_CTRL_ROW_KEYMAP_KEYS,
     ZVP_CTRL_ROW_KEYMAP_COMBO_SW,
@@ -41,7 +42,7 @@ typedef enum {
     ZVP_CTRL_ROW_NATIVE_TOUCH,
 } zvp_ctrl_row_kind_t;
 
-#define ZVP_CTRL_MAX_ROWS 12
+#define ZVP_CTRL_MAX_ROWS 13
 
 typedef struct zvp_ctrl_ui_ctx {
     zvp_ctrl_sub_t       submode;
@@ -190,15 +191,26 @@ static void ctrl_exit_picker(zvp_ui_t *ui)
     if (s_ctrl.row_cnt > 0) zvp_ui_set_focus_obj(ui, s_ctrl.rows[0].row);
 }
 
+static bool virtual_dial_center_locked(const zvp_runtime_t *rt)
+{
+    if (!rt) return false;
+    if (zvp_key_remap_slot_is_menu_hotkey(&rt->input.remap_cfg, ZVP_RK_OK, true)) {
+        return true;
+    }
+    uint16_t cur = rt->input.remap_cfg.keys[ZVP_RK_OK].long_act;
+    return zvp_ract_is_active(cur) && cur != zvp_ract_plugin(ZVP_RPF_MODE_DIAL);
+}
+
 static void toggle_dial_option(zvp_runtime_t *rt, int which)
 {
     if (!rt) return;
     if (which == 0) {
         rt->input.dial_reverse = !rt->input.dial_reverse;
-    } else if (rt->input.dial_center_enabled || zvp_bridge_center_replay_available()) {
-        rt->input.dial_center_enabled = !rt->input.dial_center_enabled;
     } else {
-        return;
+        if (virtual_dial_center_locked(rt)) return;
+        uint16_t want = zvp_ract_plugin(ZVP_RPF_MODE_DIAL);
+        rt->input.remap_cfg.keys[ZVP_RK_OK].long_act =
+            (rt->input.remap_cfg.keys[ZVP_RK_OK].long_act == want) ? ZVP_RACT_DEFAULT : want;
     }
     zvp_runtime_save_prefs();
     zvp_ui_refresh(&rt->ui);
@@ -316,6 +328,7 @@ static void on_ctrl_row_press(void *ud)
     case ZVP_CTRL_ROW_ZOOM_W:          ctrl_enter_picker(&rt->ui, 0u); break;
     case ZVP_CTRL_ROW_ZOOM_T:          ctrl_enter_picker(&rt->ui, 1u); break;
     case ZVP_CTRL_ROW_MF_SPEED:        cycle_zoom_focus_speed(&rt->ui, rt, 1); break;
+    case ZVP_CTRL_ROW_VIRTUAL_DIAL:    toggle_dial_option(rt, 1); break;
     case ZVP_CTRL_ROW_DIAL_DIR:        toggle_dial_option(rt, 0); break;
 #endif
     case ZVP_CTRL_ROW_KEYMAP_KEYS:     ctrl_enter_keymap(&rt->ui, ZVP_KM_MODE_KEYS); break;
@@ -371,6 +384,16 @@ static void on_ctrl_row_locked(void *ud)
     if (!rt || idx < 0 || idx >= s_ctrl.row_cnt) return;
     s_ctrl.last_main_focus = s_ctrl.rows[idx].row;
     zvp_ui_set_focus_obj(&rt->ui, s_ctrl.rows[idx].row);
+    if (idx >= 0 && idx < s_ctrl.row_cnt && s_ctrl.row_kinds[idx] == ZVP_CTRL_ROW_VIRTUAL_DIAL) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("中键长按已被其他功能占用", "Center Hold In Use", "Giữ nút giữa đã bị gán", "中央長押しは他機能で使用中", "ปุ่มกลางถูกใช้งานอยู่", "Tahan Tengah Dipakai", "中鍵長按已被其他功能佔用"),
+            ZVP_TR("控制拨轮中央键长按目前用于菜单呼出或其它自定义动作。", "Center key long-press is already assigned to Menu Wake or another Key Assign action.", "Giữ nút giữa đang gán cho Menu hoặc chức năng khác.", "中央ボタン長押しはメニュー呼出または他のカスタム動作に割当済みです。", "ปุ่มกลางแบบกดค้างถูกตั้งค่าเป็นปุ่มเรียกเมนูหรือคำสั่งอื่นอยู่", "Tahan tombol tengah sudah dipakai Menu atau aksi lain.", "控制撥輪中鍵長按已指派給選單呼出或其他自訂動作。"),
+            ZVP_TR("1. 可在上方「变焦拨杆 W / T 端」选择「虚拟模式拨盘」。", "1. Assign Mode Dial to Zoom Lever W / T right below.", "1. Hoặc gán Vòng chế độ ảo vào Cần zoom W / T.", "1. すぐ下の「ズームレバー W/T」へ仮想ダイヤルを割当できます。", "1. ตั้งค่าแป้นหมุนโหมดเสมือนที่ก้านซูม W / T ด้านล่างแทนได้", "1. Bisa pasang Mode Dial di Tuas Zoom W / T.", "1. 可於「變焦撥桿 W / T 端」選擇「虛擬模式撥盤」。"),
+            ZVP_TR("2. 或进入「实体按键与呼出键」释放中央键长按。", "2. Or clear Center Long-Press inside Hardware Keys & Wake.", "2. Hoặc vào Phím cứng để bỏ gán nút giữa.", "2. または「物理キー / 呼出」で中央長押しを解放してください。", "2. หรือปลดการตั้งค่าปุ่มกลางในหน้า ปุ่มกด", "2. Atau kosongkan Tahan Tengah di Tombol Fisik.", "2. 或於「實體按鍵與呼出鍵」釋放中鍵長按。"),
+            ZVP_TR("提示: Fn 组合键也可绑定虚拟模式转盘。", "Note: Fn Combos can also trigger Virtual Mode Dial.", "Lưu ý: Tổ hợp Fn cũng mở được Vòng chế độ ảo.", "注意: Fn連動ショートカットでも仮想ダイヤルを起動できます。", "หมายเหตุ: ใช้คีย์ลัด Fn เปิดได้เช่นกัน", "Catatan: Kombinasi Fn juga bisa membuka Mode Dial.", "提示: Fn 組合鍵也可綁定虛擬模式轉盤。"));
+        return;
+    }
     zvp_ui_v2_show_simple_lock(
         &rt->ui,
         ZVP_TR("Fn 键长按已由组合键接管", "Fn Held by Fn Key Combos", "Fn đang dùng cho tổ hợp phím", "Fn長押しは連動機能で占有中", "ปุ่ม Fn ถูกใช้โดยคีย์ลัดผสม", "Fn Dipakai Kombinasi Fn", "Fn 長按已由組合鍵接管"),
@@ -388,7 +411,7 @@ static void add_ctrl_row(zvp_ctrl_row_kind_t kind, const char *title, const char
     zvp_ui_v2_make_row(s_ctrl.main_list, title, sub, has_switch, has_pill, has_chevron,
                        true, on_ctrl_row_press, NULL, (void *)(intptr_t)idx,
                        &s_ctrl.rows[idx]);
-    if (kind == ZVP_CTRL_ROW_FN_LONG) {
+    if (kind == ZVP_CTRL_ROW_FN_LONG || kind == ZVP_CTRL_ROW_VIRTUAL_DIAL) {
         s_ctrl.rows[idx].on_locked = on_ctrl_row_locked;
     }
 }
@@ -439,6 +462,11 @@ static void control_build(zvp_ui_t *ui, lv_obj_t *page)
                  ZVP_TR("MF 拨杆对焦速度", "MF Zoom Focus Speed", "Tốc độ nét MF", "MF ズーム速度", "ความเร็วโฟกัส MF", "Kecepatan Fokus MF", "MF 撥桿對焦速度"),
                  ZVP_TR("拨杆手动微调对焦马达的驱动速度", "Drive speed when Zoom W/T controls MF", "Tốc độ mô tơ nét khi dùng cần zoom", "レバーでMF駆動する際の速度", "ความเร็วโฟกัสเมื่อใช้ก้านซูม", "Kecepatan fokus lewat tuas zoom", "撥桿手動微調對焦馬達速度"),
                  false, true, false);
+
+    add_ctrl_row(ZVP_CTRL_ROW_VIRTUAL_DIAL,
+                 ZVP_TR("虚拟模式拨盘 (长按中键)", "Virtual Mode Dial (Center)", "Vòng xoay ảo (Giữ OK)", "仮想モードダイヤル (中央)", "วงแหวนโหมดเสมือน (กดกลาง)", "Mode Dial Virtual (Tengah)", "虛擬模式轉盤 (長按中鍵)"),
+                 ZVP_TR("长按控制拨轮中央键呼出虚拟模式与 PP 转盘", "Hold Center key to open Virtual Mode & PP Dial", "Giữ nút giữa để mở vòng chọn chế độ & PP", "中央ボタン長押しでモード・PP仮想ダイヤルを表示", "กดปุ่มกลางค้างเพื่อเปิดแป้นหมุนโหมดและ PP เสมือน", "Tahan tombol tengah untuk buka Mode Dial & PP", "長按中鍵呼出虛擬模式與 PP 轉盤"),
+                 true, false, false);
 
     add_ctrl_row(ZVP_CTRL_ROW_DIAL_DIR,
                  ZVP_TR("虚拟拨盘旋转方向", "W / T Dial Direction", "Hướng xoay W / T", "仮想ダイヤル方向", "ทิศทางวงแหวน W / T", "Arah Putar W / T", "虛擬轉盤方向"),
@@ -606,6 +634,22 @@ static void control_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
         case ZVP_CTRL_ROW_MF_SPEED: {
             const char *spd = zoom_focus_speed_ui_label(rt->input.zoom_focus_speed);
             zvp_ui_v2_row_set(r, false, false, spd, ZVP_UI_TONE_AMBER, NULL);
+            break;
+        }
+        case ZVP_CTRL_ROW_VIRTUAL_DIAL: {
+            uint16_t want = zvp_ract_plugin(ZVP_RPF_MODE_DIAL);
+            bool center_on = (rt->input.remap_cfg.keys[ZVP_RK_OK].long_act == want);
+            bool zoom_on = (wf == ZVP_ZOOM_FUNC_MODE_DIAL || tf == ZVP_ZOOM_FUNC_MODE_DIAL);
+            bool keymap_on = zvp_key_remap_uses_mode_dial(&rt->input.remap_cfg);
+            bool locked = !center_on && virtual_dial_center_locked(rt);
+            const char *vd_sub = center_on
+                ? ZVP_TR("已启用: 长按中键打开 · 亦可用变焦拨杆触发", "Active: Hold Center key (or Zoom W/T)", "Bật: Giữ nút giữa (hoặc cần zoom)", "有効: 中央長押しで起動 (ズーム可)", "เปิด: กดปุ่มกลางค้าง (หรือก้านซูม)", "Aktif: Tahan Tengah (atau Tuas Zoom)", "已啟用: 長按中鍵打開")
+                : (zoom_on
+                       ? ZVP_TR("已由变焦拨杆触发 · 点击可同时开启中键长按", "Active via Zoom Lever · Tap to also enable Center Hold", "Đang dùng qua Cần zoom · Bật thêm Giữ OK", "ズーム側で有効 · タップで中央長押しも有効化", "เปิดผ่านก้านซูมอยู่ · แตะเพื่อเพิ่มปุ่มกลาง", "Aktif lewat Tuas Zoom · Ketuk utk Tengah", "已由變焦撥桿觸發 · 可同時啟用中鍵")
+                       : (keymap_on
+                              ? ZVP_TR("已由其他按键触发 · 点击可开启中键长按", "Active via Key/Fn · Tap to enable Center Hold", "Đang gán phím khác · Chạm bật Giữ OK", "他キー/Fnで有効 · タップで中央長押し有効化", "เปิดผ่านปุ่ม/Fn อื่นอยู่", "Aktif via Tombol/Fn · Ketuk utk Tengah", "已由其他按鍵觸發")
+                              : ZVP_TR("长按控制拨轮中央键呼出虚拟模式与 PP 转盘", "Hold Center key to open Virtual Mode & PP Dial", "Giữ nút giữa để mở vòng chọn chế độ & PP", "中央ボタン長押しでモード・PP仮想ダイヤルを表示", "กดปุ่มกลางค้างเพื่อเปิดแป้นหมุนโหมดและ PP", "Tahan tombol tengah untuk buka Mode Dial & PP", "長按中鍵呼出虛擬模式與 PP 轉盤")));
+            zvp_ui_v2_row_set(r, center_on, locked, NULL, ZVP_UI_TONE_GREEN, vd_sub);
             break;
         }
         case ZVP_CTRL_ROW_DIAL_DIR:

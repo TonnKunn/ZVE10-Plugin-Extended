@@ -67,25 +67,29 @@ static zvp_share_ui_ctx_t s_sh;
 /* ============================================================================
  * 1. 轻量密码软键盘 (lv_buttonmatrix)
  * ========================================================================== */
+#define ZVP_KB_CLR ZVP_TR("清空", "Clear", "Xóa", "消去", "ล้าง", "Hapus", "清空")
+#define ZVP_KB_CAN ZVP_TR("取消", "Cancel", "Hủy", "取消", "ยกเลิก", "Batal", "取消")
+#define ZVP_KB_OK  ZVP_TR("连接", "Join", "Kết nối", "接続", "เชื่อมต่อ", "Sambung", "連線")
+
 static const char *const k_kb_lower[] = {
     "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
     "a", "s", "d", "f", "g", "h", "j", "k", "l", "-", "\n",
     "ABC", "z", "x", "c", "v", "b", "n", "m", "_", "<X", "\n",
-    "123", "清空", "取消", "连接", ""
+    "123", ZVP_KB_CLR, ZVP_KB_CAN, ZVP_KB_OK, ""
 };
 
 static const char *const k_kb_upper[] = {
     "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
     "A", "S", "D", "F", "G", "H", "J", "K", "L", ".", "\n",
     "abc", "Z", "X", "C", "V", "B", "N", "M", "@", "<X", "\n",
-    "123", "清空", "取消", "连接", ""
+    "123", ZVP_KB_CLR, ZVP_KB_CAN, ZVP_KB_OK, ""
 };
 
 static const char *const k_kb_sym[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
     "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
     "abc", "-", "_", "+", "=", ".", ",", "?", "/", "<X", "\n",
-    "ABC", "清空", "取消", "连接", ""
+    "ABC", ZVP_KB_CLR, ZVP_KB_CAN, ZVP_KB_OK, ""
 };
 
 static void share_close_kb_modal(zvp_ui_t *ui)
@@ -159,16 +163,16 @@ static void on_kb_btnm_event(lv_event_t *e)
         kb_refresh_pwd_label();
         return;
     }
-    if (strcmp(txt, "清空") == 0) {
+    if (strcmp(txt, ZVP_KB_CLR) == 0) {
         s_sh.kb_pwd[0] = '\0';
         kb_refresh_pwd_label();
         return;
     }
-    if (strcmp(txt, "取消") == 0) {
+    if (strcmp(txt, ZVP_KB_CAN) == 0) {
         share_close_kb_modal(rt ? &rt->ui : NULL);
         return;
     }
-    if (strcmp(txt, "连接") == 0) {
+    if (strcmp(txt, ZVP_KB_OK) == 0) {
         if (rt) {
             (void)zvp_share_set_sta_credentials(&rt->share, s_sh.kb_ssid, s_sh.kb_pwd, true);
             share_close_kb_modal(&rt->ui);
