@@ -539,7 +539,7 @@ void zvp_ui_dexp_subpage_build(zvp_ui_t *ui, lv_obj_t *parent,
 void zvp_ui_dexp_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 {
     (void)ui;
-    if (!rt || !s_dexp_sub.tiles[0]) return;
+    if (!rt || !s_dexp_sub.rows[0].row) return;
     const zvp_dexp_ctx_t *dx = &rt->dexp;
     bool active = zvp_dexp_is_active(dx);
     bool fb_running = false;
@@ -623,7 +623,7 @@ void zvp_ui_dexp_subpage_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 
 lv_obj_t *zvp_ui_dexp_subpage_initial_focus(void)
 {
-    return s_dexp_sub.tiles[0] ? s_dexp_sub.tiles[0] : s_dexp_sub.btn_back;
+    return s_dexp_sub.rows[0].row ? s_dexp_sub.rows[0].row : s_dexp_sub.btn_back;
 }
 
 bool zvp_ui_dexp_subpage_on_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t act_mask)
