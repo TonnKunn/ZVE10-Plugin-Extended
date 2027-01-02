@@ -1918,7 +1918,7 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
                           " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)4, &s_img.og_rows[4]);
     s_img.og_rows[4].on_locked = on_og_sub_locked;
     zvp_ui_v2_make_subrow(og_list,
-                          ZVP_TR("色度采样", "Chroma Sampling", "Lấy mẫu màu", "クロマ形式", "ซับแซมปลิง", "Chroma Sampling", "色度取樣"),
+                          ZVP_TR("色度采样", "Chroma Subsampling", "Lấy mẫu màu", "クロマ形式", "ซับแซมปลิง", "Chroma Subsampling", "色度取樣"),
                           " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)5, &s_img.og_rows[5]);
     s_img.og_rows[5].on_locked = on_og_sub_locked;
     zvp_ui_v2_make_subrow(og_list,
