@@ -442,27 +442,15 @@ static void trigger_hires_select_mode(zvp_runtime_t *rt, zvp_hires_mode_t mode, 
 static void set_opengate_sync_fail_status(int rc, zvp_opengate_mode_t og_target)
 {
     if (zvp_opengate_is_4k_mode(og_target) || zvp_opengate_is_osfhd_mode(og_target)) {
-        if (og_target == ZVP_OPENGATE_MODE_OS4K_30P || og_target == ZVP_OPENGATE_MODE_OSFHD_30P) {
-            snprintf(s_img.status_override, sizeof(s_img.status_override),
-                     ZVP_TR("OpenGate 30p 超采需原厂 4K (rc=%d)",
-                            "OpenGate 30p needs stock XAVC S 4K (rc=%d)",
-                            "OpenGate 30p cần XAVC S 4K (rc=%d)",
-                            "OpenGate 30p: 本体 XAVC S 4K (rc=%d)",
-                            "OpenGate 30p ต้องใช้ XAVC S 4K (rc=%d)",
-                            "OpenGate 30p perlu XAVC S 4K (rc=%d)",
-                            "OpenGate 30p 超採需原廠 4K (rc=%d)"),
-                     rc);
-        } else {
-            snprintf(s_img.status_override, sizeof(s_img.status_override),
-                     ZVP_TR("24/25p 超采需相机菜单选 XAVC S 4K (rc=%d)",
-                            "24/25p OS requires camera menu XAVC S 4K (rc=%d)",
-                            "24/25p OS cần Menu XAVC S 4K (rc=%d)",
-                            "24/25p: 本体側を XAVC S 4K へ (rc=%d)",
-                            "24/25p OS ต้องเลือก XAVC S 4K ที่เมนูกล้อง (rc=%d)",
-                            "24/25p OS perlu menu XAVC S 4K kamera (rc=%d)",
-                            "24/25p 超採需相機選單選 XAVC S 4K (rc=%d)"),
-                     rc);
-        }
+        snprintf(s_img.status_override, sizeof(s_img.status_override),
+                 ZVP_TR("超采模式需相机菜单选 XAVC S 4K (rc=%d)",
+                        "Oversampling requires camera menu XAVC S 4K (rc=%d)",
+                        "Oversampling cần Menu XAVC S 4K (rc=%d)",
+                        "超解像モードは本体側 XAVC S 4K が必要 (rc=%d)",
+                        "Oversampling ต้องเลือก XAVC S 4K ที่เมนูกล้อง (rc=%d)",
+                        "Oversampling perlu menu XAVC S 4K kamera (rc=%d)",
+                        "超採模式需相機選單選 XAVC S 4K (rc=%d)"),
+                 rc);
         return;
     }
     if (og_target == ZVP_OPENGATE_MODE_OG32_50P || og_target == ZVP_OPENGATE_MODE_OG32_60P ||
@@ -1912,6 +1900,9 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
                           ZVP_TR("启用 OpenGate", "Enable OpenGate", "Bật OpenGate", "OpenGate 有効化", "เปิดใช้งาน OpenGate", "Aktifkan OpenGate", "啟用 OpenGate"),
                           NULL,
                           ZVP_UI_SUBROW_SWITCH, true, on_og_sub_press, NULL, (void *)0, &s_img.og_rows[0]);
+    if (s_img.og_rows[0].sw_bg) {
+        lv_obj_set_x(s_img.og_rows[0].sw_bg, 476); /* center align at x=502 with CYCLE rows */
+    }
     zvp_ui_v2_make_subrow(og_list,
                           ZVP_TR("采样输出类型", "Output", "Đầu ra", "出力方式", "เอาต์พุต", "Output", "取樣輸出類型"),
                           " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)1, &s_img.og_rows[1]);
@@ -1953,15 +1944,18 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
                           ZVP_UI_SUBROW_CYCLE, true, NULL, on_hr_sub_cycle, (void *)1, &s_img.hr_rows[1]);
     zvp_ui_v2_make_subrow(hr_list,
                           ZVP_TR("色彩位深", "Bit Depth", "Độ sâu màu", "ビット深度", "ความลึกสี", "Kedalaman Bit", "色彩位深"),
-                          NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_hr_sub_cycle, (void *)2, &s_img.hr_rows[2]);
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_hr_sub_cycle, (void *)2, &s_img.hr_rows[2]);
     s_img.hr_rows[2].on_locked = on_hr_sub_locked;
     zvp_ui_v2_make_subrow(hr_list,
-                          ZVP_TR("色度采样", "Chroma", "Lấy mẫu màu", "クロマ", "ซับแซมปลิง", "Chroma", "色度取樣"),
-                          NULL, ZVP_UI_SUBROW_PILL, true, NULL, NULL, (void *)3, &s_img.hr_rows[3]);
+                          ZVP_TR("色度采样", "Chroma Subsampling", "Lấy mẫu màu", "クロマ形式", "ซับแซมปลิง", "Chroma Subsampling", "色度取樣"),
+                          " ", ZVP_UI_SUBROW_PILL, true, NULL, NULL, (void *)3, &s_img.hr_rows[3]);
+    if (s_img.hr_rows[3].pill) {
+        lv_obj_set_x(s_img.hr_rows[3].pill, 450); /* center align at x=502 with CYCLE rows */
+    }
     s_img.hr_rows[3].on_locked = on_hr_sub_locked;
     zvp_ui_v2_make_subrow(hr_list,
                           ZVP_TR("目标码率", "Bitrate", "Tốc độ bit", "ビットレート", "บิตเรต", "Bitrate", "目標位元率"),
-                          NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_hr_sub_cycle, (void *)4, &s_img.hr_rows[4]);
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_hr_sub_cycle, (void *)4, &s_img.hr_rows[4]);
     s_img.hr_rows[4].on_locked = on_hr_sub_locked;
     s_img.hr_status_box = zvp_ui_v2_make_sub_status(s_img.sub_hires, &s_img.hr_status_lbl);
     lv_obj_add_flag(s_img.sub_hires, LV_OBJ_FLAG_HIDDEN);
@@ -2564,15 +2558,20 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                  k_d_txt[d & 1u],
                                  os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL,
                                  (res == 1u)
-                                     ? ZVP_TR("4K 超采样固定 8-bit", "4K oversampling fixed at 8-bit", "4K cố định 8-bit", "4K は 8-bit 固定", "4K ล็อก 8-bit", "4K tetap 8-bit", "4K 超採樣固定 8-bit")
-                                     : ZVP_TR("FHD 支持 \"10-bit\" 与 8-bit", "FHD supports \"10-bit\" & 8-bit", "FHD hỗ trợ \"10-bit\" & 8-bit", "FHD は \"10-bit\"/8-bit 対応", "FHD รองรับ \"10-bit\" และ 8-bit", "FHD mendukung \"10-bit\" & 8-bit", "FHD 支援 \"10-bit\" 與 8-bit"));
+                                     ? ZVP_TR("4K 硬件上限为 8-bit 4:2:0", "4K maxes at 8-bit 4:2:0 (HW limit)", "4K giới hạn phần cứng 8-bit 4:2:0", "4Kはハード制限で 8-bit 4:2:0", "4K รองรับสูงสุด 8-bit 4:2:0", "4K maks 8-bit 4:2:0 (batas HW)", "4K 硬體上限為 8-bit 4:2:0")
+                                     : ((d == 0u)
+                                            ? ZVP_TR("\"10-bit\" 4:2:2 最高支持 200M", "\"10-bit\" 4:2:2 supported up to 200M", "\"10-bit\" 4:2:2 hỗ trợ tới 200M", "\"10-bit\" 4:2:2 は最大 200M 対応", "\"10-bit\" 4:2:2 สูงสุด 200M", "\"10-bit\" 4:2:2 dukung hingga 200M", "\"10-bit\" 4:2:2 最高支援 200M")
+                                            : ZVP_TR("8-bit 4:2:2 需导出电脑回放", "8-bit 4:2:2 (export to PC for playback)", "8-bit 4:2:2 (xem trên PC)", "8-bit 4:2:2 (PC再生のみ)", "8-bit 4:2:2 (ดูบน PC เท่านั้น)", "8-bit 4:2:2 (putar di PC saja)", "8-bit 4:2:2 需匯出電腦重播")));
             zvp_ui_v2_subrow_set(&s_img.hr_rows[3], false, true,
                                  k_f_txt[f & 1u], ZVP_UI_TONE_NEUTRAL,
                                  (res == 1u)
-                                     ? ZVP_TR("4K 固定 4:2:0 · 支持机内回放", "4K fixed 4:2:0 · In-cam playback OK", "4K cố định 4:2:0", "4K 固定 4:2:0 · 本体再生可", "4K ล็อก 4:2:0 · ดูในกล้องได้", "4K tetap 4:2:0 · Putar di kamera OK", "4K 固定 4:2:0")
-                                     : ZVP_TR("FHD 固定 4:2:2 · 需导出电脑回放", "FHD fixed 4:2:2 · PC playback only", "FHD cố định 4:2:2", "FHD 固定 4:2:2 · PC再生のみ", "FHD ล็อก 4:2:2 · ดูบน PC", "FHD tetap 4:2:2 · Putar di PC saja", "FHD 固定 4:2:2"));
+                                     ? ZVP_TR("4K 固定 4:2:0 · 支持机内回放", "4K fixed 4:2:0 · In-camera playback supported", "4K cố định 4:2:0", "4K 固定 4:2:0 · 本体再生可", "4K ล็อก 4:2:0 · ดูในกล้องได้", "4K tetap 4:2:0 · Putar di kamera OK", "4K 固定 4:2:0")
+                                     : ZVP_TR("FHD 超采固定 4:2:2 · 需电脑回放", "FHD oversampling fixed at 4:2:2 (PC export)", "FHD oversampling cố định 4:2:2 (xem PC)", "FHD超解像は 4:2:2 固定（PC再生）", "FHD Oversampling ล็อก 4:2:2 (ดูบน PC)", "FHD oversampling tetap 4:2:2 (PC)", "FHD 超採固定 4:2:2 · 需電腦重播"));
             zvp_ui_v2_subrow_set(&s_img.hr_rows[4], false, !os_on, k_r_txt[r & 3u],
-                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
+                                 os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL,
+                                 (res == 1u)
+                                     ? ZVP_TR("150M / 200M (SD 卡安全上限)", "150M / 200M (SD max safe ceiling)", "150M / 200M (tối đa thẻ SD)", "150M / 200M (SD安全上限)", "150M / 200M (ขีดจำกัด SD)", "150M / 200M (batas aman SD)", "150M / 200M (SD 卡安全上限)")
+                                     : ZVP_TR("100M / 150M / 200M (SD 卡安全上限)", "100M / 150M / 200M (SD max safe ceiling)", "100M / 150M / 200M (tối đa thẻ SD)", "100M / 150M / 200M (SD安全上限)", "100M / 150M / 200M (ขีดจำกัด SD)", "100M / 150M / 200M (batas aman SD)", "100M / 150M / 200M (SD 卡安全上限)"));
 
             if (s_img.status_override[0]) {
                 zvp_ui_v2_set_sub_status(s_img.hr_status_box, s_img.hr_status_lbl,

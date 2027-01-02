@@ -1248,15 +1248,8 @@ zvp_movie_spec_t zvp_hires_required_movie_spec(uint8_t hires_mode, uint8_t og_mo
         og_mode == 15u /* ZVP_OPENGATE_MODE_HFPS_120P */) {
         return ZVP_MOVIE_SPEC_HD_5060P;
     }
-    if (og_mode == 8u  /* ZVP_OPENGATE_MODE_OS4K_24P */ ||
-        og_mode == 9u  /* ZVP_OPENGATE_MODE_OS4K_25P */ ||
-        og_mode == 11u /* ZVP_OPENGATE_MODE_OSFHD_24P */ ||
-        og_mode == 12u /* ZVP_OPENGATE_MODE_OSFHD_25P */) {
+    if (og_mode >= 8u && og_mode <= 13u /* OS4K / OSFHD 24p/25p/30p */) {
         return ZVP_MOVIE_SPEC_4K_ANY;
-    }
-    if (og_mode == 10u /* ZVP_OPENGATE_MODE_OS4K_30P */ ||
-        og_mode == 13u /* ZVP_OPENGATE_MODE_OSFHD_30P */) {
-        return ZVP_MOVIE_SPEC_4K_30P;
     }
 
     zvp_hires_mode_t hm = (zvp_hires_mode_t)hires_mode;

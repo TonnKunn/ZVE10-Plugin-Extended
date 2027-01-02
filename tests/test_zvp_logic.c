@@ -5867,9 +5867,9 @@ static void test_opengate_32_modes_and_guards(void)
     /* 10. 4K / FHD Oversampling 与 High FPS 100/120p 3:2 OpenGate 全位点与 tkhd 3840x2560 验证 */
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_OS4K_24P) == ZVP_MOVIE_SPEC_4K_ANY);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_4K_200M, ZVP_OPENGATE_MODE_OS4K_25P) == ZVP_MOVIE_SPEC_4K_ANY);
-    assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_4K_150M, ZVP_OPENGATE_MODE_OS4K_30P) == ZVP_MOVIE_SPEC_4K_30P);
+    assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_4K_150M, ZVP_OPENGATE_MODE_OS4K_30P) == ZVP_MOVIE_SPEC_4K_ANY);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_200M, ZVP_OPENGATE_MODE_OSFHD_24P) == ZVP_MOVIE_SPEC_4K_ANY);
-    assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_200M, ZVP_OPENGATE_MODE_OSFHD_30P) == ZVP_MOVIE_SPEC_4K_30P);
+    assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_49K_200M, ZVP_OPENGATE_MODE_OSFHD_30P) == ZVP_MOVIE_SPEC_4K_ANY);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_HFPS_100P) == ZVP_MOVIE_SPEC_HD_5060P);
     assert(zvp_hires_required_movie_spec(ZVP_HIRES_MODE_OFF, ZVP_OPENGATE_MODE_HFPS_120P) == ZVP_MOVIE_SPEC_HD_5060P);
 
