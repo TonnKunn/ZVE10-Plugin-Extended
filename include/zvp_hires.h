@@ -276,7 +276,8 @@ typedef enum {
     ZVP_MOVIE_SPEC_4K_30P = 1,   /* XAVC S 4K: NTSC 30p 100M / PAL 25p 100M */
     ZVP_MOVIE_SPEC_HD_24P = 2,   /* XAVC S HD: 24p 50M */
     ZVP_MOVIE_SPEC_HD_30P = 3,   /* XAVC S HD: NTSC 30p 50M / PAL 25p 50M */
-    ZVP_MOVIE_SPEC_HD_5060P = 4  /* XAVC S HD: NTSC 60p / PAL 50p (手动切至 XAVC S HD) */
+    ZVP_MOVIE_SPEC_HD_5060P = 4, /* XAVC S HD: NTSC 60/120p / PAL 50/100p (手动切至 XAVC S HD) */
+    ZVP_MOVIE_SPEC_4K_ANY = 5    /* XAVC S 4K: 24/25p 3:2 OpenGate 超采 (切至 XAVC S 4K 即可，不锁定 30p) */
 } zvp_movie_spec_t;
 
 /**

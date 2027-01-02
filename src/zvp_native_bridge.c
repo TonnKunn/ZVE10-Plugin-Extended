@@ -1253,12 +1253,28 @@ static bool movie_current_is_hd(bool is_mr)
     return zvp_movie_format_is_hd(fmt, sp52, sz, is_mr);
 }
 
+static bool movie_current_is_4k(bool is_mr)
+{
+    uint8_t fmt = 0u, sz = 0u, sp52 = 0u;
+    if (!movie_read_u8(ZVP_BKID_MV_FMT_MAIN, false, &fmt) ||
+        !movie_read_u8(ZVP_BKID_MV_SZ, false, &sz)) {
+        return false;
+    }
+    if (!is_mr && !movie_read_u8(ZVP_BKID_MV_FMT_SPEC, true, &sp52)) {
+        return false;
+    }
+    if (fmt != 9u) {
+        return false;
+    }
+    return !zvp_movie_format_is_hd(fmt, sp52, sz, is_mr) && (sz != 0u || (!is_mr && sp52 == 11u));
+}
+
 int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec)
 {
     if (spec == ZVP_MOVIE_SPEC_STOCK) {
         return zvp_bridge_restore_movie_rec_snapshot();
     }
-    if (spec < ZVP_MOVIE_SPEC_4K_30P || spec > ZVP_MOVIE_SPEC_HD_5060P) {
+    if (spec < ZVP_MOVIE_SPEC_4K_30P || spec > ZVP_MOVIE_SPEC_4K_ANY) {
         return -EINVAL;
     }
     if (zvp_hal_is_movie_recording()) {
@@ -1275,6 +1291,17 @@ int zvp_bridge_sync_movie_rec_preset(zvp_movie_spec_t spec)
             return 0;
         }
         zvp_logf("[movie_sync] abort spec=HD_5060P: camera not in XAVC S HD (mr=%d)", is_mr ? 1 : 0);
+        return -ENOTSUP;
+    }
+    if (spec == ZVP_MOVIE_SPEC_4K_ANY) {
+        if (movie_snap_load_persisted() == 0) {
+            (void)zvp_bridge_restore_movie_rec_snapshot();
+        }
+        if (movie_current_is_4k(is_mr)) {
+            zvp_logf("[movie_sync] spec=4K_ANY: camera already at XAVC S 4K (mr=%d)", is_mr ? 1 : 0);
+            return 0;
+        }
+        zvp_logf("[movie_sync] abort spec=4K_ANY: camera not in XAVC S 4K (mr=%d)", is_mr ? 1 : 0);
         return -ENOTSUP;
     }
 
@@ -1480,6 +1507,10 @@ int zvp_bridge_movie_spec_incompatible(uint8_t hires_mode, uint8_t og_mode)
             return 1; /* NTSC 下帧率/档位偏移也会破坏 OpenGate 时序 */
         }
         return 0; /* PAL 手动 HD 仅按分辨率允许 */
+    }
+    if (need == ZVP_MOVIE_SPEC_4K_ANY) {
+        bool is_4k = !is_hd && (sz != 0u || (!is_mr && sp52 == 11u));
+        return is_4k ? 0 : 1;
     }
     if (need == ZVP_MOVIE_SPEC_4K_30P) {
         bool is_4k = !is_hd && (sz != 0u || (!is_mr && sp52 == 11u));

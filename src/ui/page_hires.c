@@ -82,7 +82,7 @@ typedef struct zvp_imaging_ui_ctx {
     /* OpenGate 3:2 submenu */
     lv_obj_t           *sub_opengate;
     lv_obj_t           *btn_og_back;
-    zvp_ui_v2_subrow_t  og_rows[5];
+    zvp_ui_v2_subrow_t  og_rows[7];
     lv_obj_t           *og_status_box;
     lv_obj_t           *og_status_lbl;
 
@@ -101,14 +101,20 @@ typedef struct zvp_imaging_ui_ctx {
     lv_obj_t           *hf_status_lbl;
 
     /* Picker caches */
-    uint8_t             og_fps;     /* 0=24p, 1=25p, 2=30p, 3=50p [Exp], 4=60p [Exp] */
-    uint8_t             og_depth;   /* 0=10bit, 1=8bit */
-    uint8_t             og_fmt;     /* 0=4:2:2, 1=4:2:0 */
-    uint8_t             og_rate;    /* 0=50M, 1=100M, 2=150M, 3=200M */
+    uint8_t             og_output;    /* 0=Binned, 1=Oversampling, 2=High FPS */
+    uint8_t             og_mode;      /* Oversampling only: 0=4K, 1=FHD */
+    uint8_t             og_fps;       /* Binned: 0=24p, 1=25p, 2=30p, 3=50p, 4=60p */
+    uint8_t             og_os_fps;    /* Oversampling: 0=24p, 1=25p, 2=30p */
+    uint8_t             og_hfps_fps;  /* High FPS: 0=100p, 1=120p */
+    uint8_t             og_depth;     /* 0="10-bit", 1=8-bit */
+    uint8_t             og_fmt;       /* 0=4:2:2, 1=4:2:0 */
+    uint8_t             og_rate;      /* Binned: 0=50M, 1=100M, 2=150M, 3=200M */
+    uint8_t             og_os_rate;   /* Oversampling: 1=100M, 2=150M, 3=200M */
+    uint8_t             og_hfps_rate; /* High FPS: 1=100M, 2=150M, 3=200M */
 
     uint8_t             os_res;     /* 0=FHD, 1=4K */
     uint8_t             os_fps;     /* 0=24p(6K), 1=25p(6K), 2=30p(4.9K) */
-    uint8_t             os_depth;   /* 0=10bit, 1=8bit */
+    uint8_t             os_depth;   /* 0="10-bit", 1=8-bit */
     uint8_t             os_fmt;     /* 0=4:2:2, 1=4:2:0 */
     uint8_t             os_rate;    /* 0..3 */
 
@@ -264,36 +270,44 @@ static void sync_pickers_from_rt(const zvp_runtime_t *rt)
     uint8_t r = 0u, d = 0u, f = 0u, rt_i = 2u;
     bool unpacked = hires_unpack_mode(eff_hr, &r, &d, &f, &rt_i);
 
-    if (eff_og == ZVP_OPENGATE_MODE_BINNING_24P) {
-        s_img.og_fps = 0u;
+    if (zvp_opengate_is_binned_mode(eff_og)) {
+        s_img.og_output = 0u;
+        if (eff_og == ZVP_OPENGATE_MODE_OG32_24P) {
+            s_img.og_fps = 0u;
+        } else if (eff_og == ZVP_OPENGATE_MODE_OG32_30P) {
+            if (s_img.og_fps != 1u && s_img.og_fps != 2u) {
+                s_img.og_fps = 2u;
+            }
+        } else if (eff_og == ZVP_OPENGATE_MODE_OG32_50P) {
+            s_img.og_fps = 3u;
+        } else if (eff_og == ZVP_OPENGATE_MODE_OG32_60P) {
+            s_img.og_fps = 4u;
+        }
         if (unpacked && (r == 2u || r == 3u)) {
             s_img.og_depth = d;
             s_img.og_fmt = f;
             s_img.og_rate = rt_i;
         }
-    } else if (eff_og == ZVP_OPENGATE_MODE_BINNING_30P) {
-        if (s_img.og_fps != 1u && s_img.og_fps != 2u) {
-            s_img.og_fps = 2u;
-        }
-        if (unpacked && (r == 2u || r == 3u)) {
+    } else if (zvp_opengate_is_4k_mode(eff_og)) {
+        s_img.og_output = 1u;
+        s_img.og_mode = 0u;
+        s_img.og_os_fps = (uint8_t)(eff_og - ZVP_OPENGATE_MODE_OS4K_24P);
+        if (eff_hr == ZVP_HIRES_MODE_49K_4K_200M) s_img.og_os_rate = 3u;
+        else if (eff_hr == ZVP_HIRES_MODE_49K_4K_150M) s_img.og_os_rate = 2u;
+        else s_img.og_os_rate = 1u;
+    } else if (zvp_opengate_is_osfhd_mode(eff_og)) {
+        s_img.og_output = 1u;
+        s_img.og_mode = 1u;
+        s_img.og_os_fps = (uint8_t)(eff_og - ZVP_OPENGATE_MODE_OSFHD_24P);
+        if (unpacked && r == 0u) {
             s_img.og_depth = d;
-            s_img.og_fmt = f;
-            s_img.og_rate = rt_i;
+            s_img.og_os_rate = (rt_i >= 1u && rt_i <= 3u) ? rt_i : 2u;
         }
-    } else if (eff_og == ZVP_OPENGATE_MODE_OG32_50P) {
-        s_img.og_fps = 3u;
-        if (unpacked && (r == 2u || r == 3u)) {
-            s_img.og_depth = d;
-            s_img.og_fmt = f;
-            s_img.og_rate = rt_i;
-        }
-    } else if (eff_og == ZVP_OPENGATE_MODE_OG32_60P) {
-        s_img.og_fps = 4u;
-        if (unpacked && (r == 2u || r == 3u)) {
-            s_img.og_depth = d;
-            s_img.og_fmt = f;
-            s_img.og_rate = rt_i;
-        }
+    } else if (zvp_opengate_is_hfps_mode(eff_og)) {
+        uint8_t h120 = (rt->hires.hd120_rate <= 2u) ? rt->hires.hd120_rate : 0u;
+        s_img.og_output = 2u;
+        s_img.og_hfps_fps = (eff_og == ZVP_OPENGATE_MODE_HFPS_100P) ? 0u : 1u;
+        s_img.og_hfps_rate = (uint8_t)(h120 + 1u);
     } else if (unpacked && (r == 0u || r == 1u)) {
         s_img.os_res = r;
         s_img.os_depth = d;
@@ -305,6 +319,8 @@ static void sync_pickers_from_rt(const zvp_runtime_t *rt)
 static void trigger_hires_disable_all(zvp_runtime_t *rt, const char *src, bool clear_hd60)
 {
     if (!rt) return;
+    bool was_og_hfps = zvp_opengate_is_hfps_mode(rt->opengate.mode) ||
+                       zvp_opengate_is_hfps_mode(rt->og_suspended_mode);
     s_img.status_override[0] = '\0';
     rt->hires_photo_suspended = false;
     rt->hires_suspended_mode = ZVP_HIRES_MODE_OFF;
@@ -319,6 +335,8 @@ static void trigger_hires_disable_all(zvp_runtime_t *rt, const char *src, bool c
         if (rt->hires.hd120_rate != 0u) {
             (void)zvp_hires_set_hd120_tier(&rt->hires, 0u);
         }
+    } else if (was_og_hfps && rt->hires.hd120_rate != 0u) {
+        (void)zvp_hires_set_hd120_tier(&rt->hires, 0u);
     }
     if (rt->opengate.mode != ZVP_OPENGATE_MODE_OFF) {
         zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF);
@@ -421,17 +439,42 @@ static void trigger_hires_select_mode(zvp_runtime_t *rt, zvp_hires_mode_t mode, 
     zvp_ui_refresh(&rt->ui);
 }
 
-static void set_opengate_sync_fail_status(int rc, uint8_t fps)
+static void set_opengate_sync_fail_status(int rc, zvp_opengate_mode_t og_target)
 {
-    if (fps >= 3u) {
+    if (zvp_opengate_is_4k_mode(og_target) || zvp_opengate_is_osfhd_mode(og_target)) {
+        if (og_target == ZVP_OPENGATE_MODE_OS4K_30P || og_target == ZVP_OPENGATE_MODE_OSFHD_30P) {
+            snprintf(s_img.status_override, sizeof(s_img.status_override),
+                     ZVP_TR("OpenGate 30p 超采需原厂 4K (rc=%d)",
+                            "OpenGate 30p needs stock XAVC S 4K (rc=%d)",
+                            "OpenGate 30p cần XAVC S 4K (rc=%d)",
+                            "OpenGate 30p: 本体 XAVC S 4K (rc=%d)",
+                            "OpenGate 30p ต้องใช้ XAVC S 4K (rc=%d)",
+                            "OpenGate 30p perlu XAVC S 4K (rc=%d)",
+                            "OpenGate 30p 超採需原廠 4K (rc=%d)"),
+                     rc);
+        } else {
+            snprintf(s_img.status_override, sizeof(s_img.status_override),
+                     ZVP_TR("24/25p 超采需相机菜单选 XAVC S 4K (rc=%d)",
+                            "24/25p OS requires camera menu XAVC S 4K (rc=%d)",
+                            "24/25p OS cần Menu XAVC S 4K (rc=%d)",
+                            "24/25p: 本体側を XAVC S 4K へ (rc=%d)",
+                            "24/25p OS ต้องเลือก XAVC S 4K ที่เมนูกล้อง (rc=%d)",
+                            "24/25p OS perlu menu XAVC S 4K kamera (rc=%d)",
+                            "24/25p 超採需相機選單選 XAVC S 4K (rc=%d)"),
+                     rc);
+        }
+        return;
+    }
+    if (og_target == ZVP_OPENGATE_MODE_OG32_50P || og_target == ZVP_OPENGATE_MODE_OG32_60P ||
+        zvp_opengate_is_hfps_mode(og_target)) {
         snprintf(s_img.status_override, sizeof(s_img.status_override),
-                 ZVP_TR("50/60p 需相机菜单先选 XAVC S HD (rc=%d)",
-                        "50/60p requires camera menu XAVC S HD (rc=%d)",
-                        "50/60p cần Menu máy ảnh XAVC S HD (rc=%d)",
-                        "50/60p: 本体側を XAVC S HD へ (rc=%d)",
-                        "50/60p ต้องเลือก XAVC S HD ที่เมนูกล้อง (rc=%d)",
-                        "50/60p perlu menu XAVC S HD kamera (rc=%d)",
-                        "50/60p 需相機選單先選 XAVC S HD (rc=%d)"),
+                 ZVP_TR("高帧率需相机菜单先选 XAVC S HD (rc=%d)",
+                        "High FPS requires camera menu XAVC S HD (rc=%d)",
+                        "FPS cao cần Menu máy ảnh XAVC S HD (rc=%d)",
+                        "高FPS: 本体側を XAVC S HD へ (rc=%d)",
+                        "เฟรมเรตสูงต้องเลือก XAVC S HD ที่เมนูกล้อง (rc=%d)",
+                        "FPS tinggi perlu menu XAVC S HD kamera (rc=%d)",
+                        "高幀率需相機選單先選 XAVC S HD (rc=%d)"),
                  rc);
         return;
     }
@@ -446,14 +489,16 @@ static void set_opengate_sync_fail_status(int rc, uint8_t fps)
              rc);
 }
 
-static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
-                                        zvp_hires_mode_t target_hd, const char *src)
+static void trigger_opengate_combo_apply(zvp_runtime_t *rt,
+                                         zvp_opengate_mode_t og_target,
+                                         zvp_hires_mode_t target_hr,
+                                         uint8_t target_hd120,
+                                         const char *src)
 {
-    if (!rt || (uint32_t)target_hd >= ZVP_HIRES_MODE_COUNT) return;
-    zvp_opengate_mode_t og_target = ZVP_OPENGATE_MODE_OG32_30P;
-    if (fps == 0u) og_target = ZVP_OPENGATE_MODE_OG32_24P;
-    else if (fps == 3u) og_target = ZVP_OPENGATE_MODE_OG32_50P;
-    else if (fps == 4u) og_target = ZVP_OPENGATE_MODE_OG32_60P;
+    if (!rt || (uint32_t)target_hr >= ZVP_HIRES_MODE_COUNT ||
+        (uint32_t)og_target >= ZVP_OPENGATE_MODE_COUNT || og_target == ZVP_OPENGATE_MODE_OFF) {
+        return;
+    }
     bool photo_known = false;
     bool in_photo = zvp_bridge_is_photo_or_non_movie(&photo_known);
     if (photo_known && in_photo) {
@@ -463,8 +508,11 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         if (rt->opengate.mode != ZVP_OPENGATE_MODE_OFF) {
             (void)zvp_opengate_set_mode(&rt->opengate, ZVP_OPENGATE_MODE_OFF);
         }
+        if (target_hd120 != rt->hires.hd120_rate) {
+            (void)zvp_hires_set_hd120_tier(&rt->hires, target_hd120);
+        }
         rt->hires_photo_suspended = true;
-        rt->hires_suspended_mode = target_hd;
+        rt->hires_suspended_mode = target_hr;
         rt->og_suspended_mode = og_target;
         rt->hires_movie_ready_since_ms = 0u;
         rt->hires_photo_seen_streak = 0u;
@@ -481,8 +529,8 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
                         "โหมดภาพนิ่ง: รอเปิด OpenGate อัตโนมัติในโหมดวิดีโอ",
                         "Mode foto: OpenGate dijeda, aktif otomatis di Video",
                         "目前拍照模式已暫停 OpenGate · 切回錄影自動生效"));
-        zvp_logf("[opengate] select(%s) in still/photo mode -> staged og=%u hires=%u",
-                 src ? src : "?", (unsigned)og_target, (unsigned)target_hd);
+        zvp_logf("[opengate] select(%s) in still/photo mode -> staged og=%u hires=%u hd120=%u",
+                 src ? src : "?", (unsigned)og_target, (unsigned)target_hr, (unsigned)target_hd120);
         zvp_ui_refresh(&rt->ui);
         return;
     }
@@ -496,7 +544,8 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
 
     zvp_hires_mode_t prev_hr = rt->hires.mode;
     zvp_opengate_mode_t prev_og = rt->opengate.mode;
-    zvp_movie_spec_t want_spec = zvp_hires_required_movie_spec((uint8_t)target_hd,
+    uint8_t prev_hd120 = (rt->hires.hd120_rate <= 2u) ? rt->hires.hd120_rate : 0u;
+    zvp_movie_spec_t want_spec = zvp_hires_required_movie_spec((uint8_t)target_hr,
                                                                (uint8_t)og_target);
     zvp_movie_spec_t prev_spec = zvp_hires_required_movie_spec((uint8_t)prev_hr,
                                                                (uint8_t)prev_og);
@@ -523,15 +572,15 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         if (prev_active) {
             (void)zvp_bridge_sync_movie_rec_preset(prev_spec);
         }
-        set_opengate_sync_fail_status(sync_rc, fps);
-        zvp_logf("[opengate] blocked(%s): FHD sync rc=%d target_hd=%u og=%u spec=%u",
-                 src ? src : "?", sync_rc, (unsigned)target_hd,
+        set_opengate_sync_fail_status(sync_rc, og_target);
+        zvp_logf("[opengate] blocked(%s): sync rc=%d target_hr=%u og=%u spec=%u",
+                 src ? src : "?", sync_rc, (unsigned)target_hr,
                  (unsigned)og_target, (unsigned)want_spec);
         zvp_ui_refresh(&rt->ui);
         return;
     }
 
-    int hrc = zvp_hires_set_mode(&rt->hires, target_hd);
+    int hrc = (rt->hires.mode != target_hr) ? zvp_hires_set_mode(&rt->hires, target_hr) : 0;
     if (hrc != 0) {
         if (prev_hr > ZVP_HIRES_MODE_OFF) {
             (void)zvp_hires_set_mode(&rt->hires, prev_hr);
@@ -543,11 +592,15 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
         }
         (void)zvp_bridge_sync_movie_rec_preset(prev_spec);
         zvp_logf("[opengate] hires fail(%s): target=%u rc=%d msg=%s",
-                 src ? src : "?", (unsigned)target_hd, hrc, rt->hires.status_msg);
+                 src ? src : "?", (unsigned)target_hr, hrc, rt->hires.status_msg);
         zvp_ui_refresh(&rt->ui);
         return;
     }
-    if (zvp_opengate_set_mode(&rt->opengate, og_target) != 0) {
+    int hd120_rc = (prev_hd120 != target_hd120) ? zvp_hires_set_hd120_tier(&rt->hires, target_hd120) : 0;
+    if (hd120_rc != 0 || zvp_opengate_set_mode(&rt->opengate, og_target) != 0) {
+        if (prev_hd120 != rt->hires.hd120_rate) {
+            (void)zvp_hires_set_hd120_tier(&rt->hires, prev_hd120);
+        }
         if (prev_hr > ZVP_HIRES_MODE_OFF) {
             (void)zvp_hires_set_mode(&rt->hires, prev_hr);
         } else {
@@ -557,17 +610,18 @@ static void trigger_binning_combo_apply(zvp_runtime_t *rt, uint8_t fps,
             (void)zvp_opengate_set_mode(&rt->opengate, prev_og);
         }
         (void)zvp_bridge_sync_movie_rec_preset(prev_spec);
-        zvp_logf("[opengate] apply fail(%s): og=%u last_err=%d msg=%s",
-                 src ? src : "?", (unsigned)og_target,
+        zvp_logf("[opengate] apply fail(%s): og=%u hd120_rc=%d last_err=%d msg=%s",
+                 src ? src : "?", (unsigned)og_target, hd120_rc,
                  (int)rt->opengate.last_err, rt->opengate.status_msg);
         zvp_ui_refresh(&rt->ui);
         return;
     }
     rt->movie_sync_rc = 0;
     zvp_runtime_arm_hires_trial(zvp_monotonic_ms());
-    zvp_logf("[opengate] select(%s) -> og=%u hires=%u spec=%u tkhd_hook=%d",
+    zvp_logf("[opengate] select(%s) -> og=%u hires=%u hd120=%u spec=%u tkhd_hook=%d",
              src ? src : "?", (unsigned)rt->opengate.mode, (unsigned)rt->hires.mode,
-             (unsigned)want_spec, rt->opengate.tkhd_hook_installed ? 1 : 0);
+             (unsigned)rt->hires.hd120_rate, (unsigned)want_spec,
+             rt->opengate.tkhd_hook_installed ? 1 : 0);
     zvp_ui_refresh(&rt->ui);
 }
 
@@ -1102,16 +1156,75 @@ static void on_main_row_press(void *ud)
 #if ZVP_FEAT_HIRES
 static void og_apply_current(zvp_runtime_t *rt, const char *src)
 {
-    if (s_img.og_depth == 0u && s_img.og_fmt == 1u) {
-        s_img.og_fmt = 0u;
+    if (s_img.og_output == 0u) {
+        if (s_img.og_depth == 0u && s_img.og_fmt == 1u) {
+            s_img.og_fmt = 0u;
+        }
+        if (s_img.og_depth == 1u && s_img.og_fmt == 1u && s_img.og_rate == 0u) {
+            s_img.og_rate = 1u;
+        }
+        uint8_t res_kind = (s_img.og_fps >= 3u) ? 3u : 2u;
+        zvp_hires_mode_t m = hires_resolve_mode(res_kind, s_img.og_depth, s_img.og_fmt, s_img.og_rate);
+        zvp_opengate_mode_t og_target = ZVP_OPENGATE_MODE_OG32_30P;
+        if (s_img.og_fps == 0u) og_target = ZVP_OPENGATE_MODE_OG32_24P;
+        else if (s_img.og_fps == 3u) og_target = ZVP_OPENGATE_MODE_OG32_50P;
+        else if (s_img.og_fps == 4u) og_target = ZVP_OPENGATE_MODE_OG32_60P;
+        if (m > ZVP_HIRES_MODE_OFF && m < ZVP_HIRES_MODE_COUNT) {
+            trigger_opengate_combo_apply(rt, og_target, m, 0u, src);
+        }
+    } else if (s_img.og_output == 1u) {
+        uint8_t osf = (s_img.og_os_fps < 3u) ? s_img.og_os_fps : 0u;
+        if (s_img.og_os_rate < 1u || s_img.og_os_rate > 3u) s_img.og_os_rate = 2u;
+        if (s_img.og_mode == 0u) {
+            /* Oversampling -> Mode: 4K (8-bit 4:2:0, 100/150/200M) */
+            zvp_hires_mode_t m = ZVP_HIRES_MODE_OFF;
+            if (s_img.og_os_rate == 2u) m = ZVP_HIRES_MODE_49K_4K_150M;
+            else if (s_img.og_os_rate == 3u) m = ZVP_HIRES_MODE_49K_4K_200M;
+            zvp_opengate_mode_t og_target = (zvp_opengate_mode_t)(ZVP_OPENGATE_MODE_OS4K_24P + osf);
+            trigger_opengate_combo_apply(rt, og_target, m, 0u, src);
+        } else {
+            /* Oversampling -> Mode: FHD ("10-bit"/8-bit 4:2:2 via 49K, 100/150/200M) */
+            zvp_hires_mode_t m = hires_resolve_mode(0u, s_img.og_depth & 1u, 0u, s_img.og_os_rate);
+            zvp_opengate_mode_t og_target = (zvp_opengate_mode_t)(ZVP_OPENGATE_MODE_OSFHD_24P + osf);
+            if (m > ZVP_HIRES_MODE_OFF && m < ZVP_HIRES_MODE_COUNT) {
+                trigger_opengate_combo_apply(rt, og_target, m, 0u, src);
+            }
+        }
+    } else {
+        /* Output: High FPS -> Mode: FHD (100/120p 8-bit 4:2:0, 100/150/200M) */
+        if (s_img.og_hfps_rate < 1u || s_img.og_hfps_rate > 3u) s_img.og_hfps_rate = 2u;
+        uint8_t hd120_tier = (uint8_t)(s_img.og_hfps_rate - 1u);
+        zvp_opengate_mode_t og_target = (s_img.og_hfps_fps == 0u)
+                                            ? ZVP_OPENGATE_MODE_HFPS_100P
+                                            : ZVP_OPENGATE_MODE_HFPS_120P;
+        trigger_opengate_combo_apply(rt, og_target, ZVP_HIRES_MODE_OFF, hd120_tier, src);
     }
-    if (s_img.og_depth == 1u && s_img.og_fmt == 1u && s_img.og_rate == 0u) {
-        s_img.og_rate = 1u;
-    }
-    uint8_t res_kind = (s_img.og_fps >= 3u) ? 3u : 2u;
-    zvp_hires_mode_t m = hires_resolve_mode(res_kind, s_img.og_depth, s_img.og_fmt, s_img.og_rate);
-    if (m > ZVP_HIRES_MODE_OFF && m < ZVP_HIRES_MODE_COUNT) {
-        trigger_binning_combo_apply(rt, s_img.og_fps, m, src);
+}
+
+static void on_og_sub_locked(void *ud)
+{
+    int r = (int)(intptr_t)ud;
+    zvp_runtime_t *rt = zvp_runtime_get();
+    if (!rt || r < 0 || r >= 7) return;
+    zvp_ui_set_focus_obj(&rt->ui, s_img.og_rows[r].row);
+    if (r == 2) {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("当前输出模式分辨率已固定", "Mode Locked for Current Output", "Độ phân giải cố định", "出力方式により固定", "โหมดความละเอียดถูกล็อก", "Mode Terkunci", "目前輸出模式解析度已固定"),
+            (s_img.og_output == 0u)
+                ? ZVP_TR("像素合并 (Binned) 固定输出 1996x1332 (FHD+) 全幅。", "Binned output always runs at 1996x1332 (FHD+) 1.00x.", "Binned cố định ở 1996x1332 (FHD+).", "Binned は 1996x1332 (FHD+) 固定です。", "Binned ใช้ 1996x1332 (FHD+) เท่านั้น", "Binned tetap di 1996x1332 (FHD+).", "像素合併固定輸出 1996x1332 (FHD+)。")
+                : ZVP_TR("High FPS (100/120p) 受传感器带宽限制固定输出 FHD (1920x1280)。", "High FPS (100/120p) is fixed at FHD (1920x1280) 1.14x crop.", "High FPS cố định ở FHD (1920x1280).", "High FPS は FHD (1920x1280) 固定です。", "High FPS ใช้ FHD (1920x1280) เท่านั้น", "High FPS tetap di FHD (1920x1280).", "High FPS 固定輸出 FHD (1920x1280)。"),
+            ZVP_TR("1. 将上方 Output 切换为 Oversampling 即可自选 4K 或 FHD。", "1. Switch Output above to Oversampling to choose 4K or FHD.", "1. Đổi Output sang Oversampling để chọn 4K hoặc FHD.", "1. 上の Output を Oversampling にすると 4K/FHD を選択可。", "1. เปลี่ยน Output เป็น Oversampling เพื่อเลือก 4K หรือ FHD", "1. Ubah Output ke Oversampling untuk memilih 4K / FHD.", "1. 將上方 Output 切換為 Oversampling 即可選 4K 或 FHD。"),
+            ZVP_TR("2. Binned 支持 24-60p 全画幅，High FPS 支持 100/120p。", "2. Binned supports 24-60p 1.00x; High FPS supports 100/120p.", "2. Binned hỗ trợ 24-60p; High FPS hỗ trợ 100/120p.", "2. Binned は 24-60p、High FPS は 100/120p に対応。", "2. Binned รองรับ 24-60p, High FPS รองรับ 100/120p", "2. Binned dukung 24-60p; High FPS dukung 100/120p.", "2. Binned 支援 24-60p，High FPS 支援 100/120p。"),
+            ZVP_TR("提示: 修改第二行 Output 即可切换不同采样管线。", "Note: Cycle Output on row 2 to switch readout pipeline.", "Lưu ý: Đổi ở dòng Output để chuyển chế độ.", "注意: 2行目の Output から切り替えられます。", "หมายเหตุ: ปรับแถว Output ด้านบนเพื่อเปลี่ยนโหมด", "Catatan: Ubah Output di baris 2 untuk berganti pipeline.", "提示: 修改上方 Output 即可切換管線。"));
+    } else {
+        zvp_ui_v2_show_simple_lock(
+            &rt->ui,
+            ZVP_TR("硬件管线固定参数", "Hardware-Fixed Format", "Định dạng cố định phần cứng", "ハードウェア固定パラメータ", "ฟอร์แมตถูกล็อกตามฮาร์ดแวร์", "Format Terkunci Hardware", "硬體管線固定參數"),
+            ZVP_TR("当前 Output 与 Mode 的硬件管线已固定色彩位深或色度格式。", "Bit depth / chroma sampling is fixed in hardware for this Output + Mode.", "Độ sâu bit / chroma được cố định cho chế độ này.", "現在の Output + Mode ではビット深度/クロマが固定です。", "ค่าสีของ Output และ Mode นี้ถูกกำหนดตายตัวในฮาร์ดแวร์", "Kedalaman bit / chroma dikunci hardware pada mode ini.", "目前組合之位深或色度取樣已由硬體固定。"),
+            ZVP_TR("1. OpenGate 4K 超采样与 High FPS 100/120p 固定 8-bit 4:2:0。", "1. 4K Oversampling & High FPS 100/120p max at 8-bit 4:2:0.", "1. 4K Oversampling & High FPS cố định 8-bit 4:2:0.", "1. 4K超解像と High FPS は 8-bit 4:2:0 固定です。", "1. 4K Oversampling และ High FPS รองรับสูงสุด 8-bit 4:2:0", "1. 4K Oversampling & High FPS tetap 8-bit 4:2:0.", "1. 4K 超採與 High FPS 固定 8-bit 4:2:0。"),
+            ZVP_TR("2. 如需 \"10-bit\" 4:2:2，请用 Binned (FHD+) 或 Oversampling -> FHD。", "2. For \"10-bit\" 4:2:2, use Binned (FHD+) or Oversampling -> FHD.", "2. Muốn quay \"10-bit\" 4:2:2 hãy chọn Binned hoặc Oversampling FHD.", "2. \"10-bit\" 4:2:2 は Binned か Oversampling -> FHD で有効。", "2. หากต้องการ \"10-bit\" 4:2:2 ให้ใช้ Binned หรือ Oversampling FHD", "2. Untuk \"10-bit\" 4:2:2 gunakan Binned atau Oversampling FHD.", "2. 如需 \"10-bit\" 4:2:2 請選 Binned 或 Oversampling FHD。"),
+            ZVP_TR("提示: 8-bit 4:2:0 支持相机内直接回放，4:2:2 需导出到电脑播放。", "Note: 8-bit 4:2:0 plays back in-camera; 4:2:2 requires PC export.", "Lưu ý: 8-bit 4:2:0 xem trên máy OK; 4:2:2 cần PC.", "注意: 8-bit 4:2:0 は本体再生可、4:2:2 はPC再生のみ。", "หมายเหตุ: 8-bit 4:2:0 ดูในกล้องได้, 4:2:2 ดูบน PC เท่านั้น", "Catatan: 8-bit 4:2:0 putar di kamera OK; 4:2:2 perlu PC.", "提示: 8-bit 4:2:0 支援機內重播，4:2:2 需電腦播放。"));
     }
 }
 
@@ -1143,39 +1256,73 @@ static void on_og_sub_cycle(int delta, void *ud)
     if (!rt) return;
     zvp_ui_set_focus_obj(&rt->ui, s_img.og_rows[r].row);
     s_img.status_override[0] = '\0';
+    int step = (delta > 0) ? 1 : -1;
 
     if (r == 1) {
-        s_img.og_fps = (uint8_t)((s_img.og_fps + 5 + (delta > 0 ? 1 : -1)) % 5);
+        /* Output: 0=Binned, 1=Oversampling, 2=High FPS */
+        s_img.og_output = (uint8_t)((s_img.og_output + 3 + step) % 3);
     } else if (r == 2) {
-        s_img.og_depth = (uint8_t)((s_img.og_depth + 2 + (delta > 0 ? 1 : -1)) % 2);
-        if (s_img.og_depth == 0u && s_img.og_fmt == 1u) {
-            s_img.og_fmt = 0u;
-            snprintf(s_img.status_override, sizeof(s_img.status_override), "%s",
-                     ZVP_TR("10bit 已自动切至 4:2:2 (硬件要求)",
-                            "10bit auto-switched to 4:2:2", "10bit tu chon 4:2:2",
-                            "10bitのため4:2:2へ自動切替",
-                            "สลับเป็น 4:2:2 อัตโนมัติ (10bit)", "10bit otomatis ke 4:2:2", "10bit 已自動切至 4:2:2 (硬體要求)"));
-        }
+        /* Mode: unlocked only when Output == Oversampling (4K / FHD) */
+        if (s_img.og_output != 1u) return;
+        s_img.og_mode = (uint8_t)(s_img.og_mode ? 0u : 1u);
     } else if (r == 3) {
-        s_img.og_fmt = (uint8_t)((s_img.og_fmt + 2 + (delta > 0 ? 1 : -1)) % 2);
+        /* Framerate */
+        if (s_img.og_output == 0u) {
+            s_img.og_fps = (uint8_t)((s_img.og_fps + 5 + step) % 5);
+        } else if (s_img.og_output == 1u) {
+            s_img.og_os_fps = (uint8_t)((s_img.og_os_fps + 3 + step) % 3);
+        } else {
+            s_img.og_hfps_fps = (uint8_t)(s_img.og_hfps_fps ? 0u : 1u);
+        }
+    } else if (r == 4) {
+        /* Bit Depth */
+        if (s_img.og_output == 0u) {
+            s_img.og_depth = (uint8_t)((s_img.og_depth + 2 + step) % 2);
+            if (s_img.og_depth == 0u && s_img.og_fmt == 1u) {
+                s_img.og_fmt = 0u;
+                snprintf(s_img.status_override, sizeof(s_img.status_override), "%s",
+                         ZVP_TR("\"10-bit\" 已自动切至 4:2:2 (硬件要求)",
+                                "\"10-bit\" auto-switched to 4:2:2", "\"10-bit\" tu chon 4:2:2",
+                                "\"10-bit\"のため4:2:2へ自動切替",
+                                "สลับเป็น 4:2:2 อัตโนมัติ (\"10-bit\")", "\"10-bit\" otomatis ke 4:2:2", "\"10-bit\" 已自動切至 4:2:2 (硬體要求)"));
+            }
+        } else if (s_img.og_output == 1u && s_img.og_mode == 1u) {
+            s_img.og_depth = (uint8_t)(s_img.og_depth ? 0u : 1u);
+        } else {
+            return;
+        }
+    } else if (r == 5) {
+        /* Chroma Sampling: editable only on Binned */
+        if (s_img.og_output != 0u) return;
+        s_img.og_fmt = (uint8_t)((s_img.og_fmt + 2 + step) % 2);
         if (s_img.og_fmt == 1u && s_img.og_depth == 0u) {
             s_img.og_depth = 1u;
             if (s_img.og_rate == 0u) s_img.og_rate = 1u;
             snprintf(s_img.status_override, sizeof(s_img.status_override), "%s",
-                     ZVP_TR("4:2:0 已自动切至 8bit (支持机内回放)",
-                            "4:2:0 auto-switched to 8bit", "4:2:0 tu chon 8bit",
-                            "4:2:0のため8bitへ自動切替",
-                            "สลับเป็น 8bit อัตโนมัติ", "4:2:0 otomatis ke 8bit", "4:2:0 已自動切至 8bit"));
+                     ZVP_TR("4:2:0 已自动切至 8-bit (支持机内回放)",
+                            "4:2:0 auto-switched to 8-bit", "4:2:0 tu chon 8-bit",
+                            "4:2:0のため8-bitへ自動切替",
+                            "สลับเป็น 8-bit อัตโนมัติ", "4:2:0 otomatis ke 8-bit", "4:2:0 已自動切至 8-bit"));
         }
-    } else if (r == 4) {
-        int step = (delta > 0) ? 1 : -1;
-        if (s_img.og_depth == 1u && s_img.og_fmt == 1u) {
-            /* 8-bit 4:2:0 only supports 100M (1), 150M (2), 200M (3) */
-            int cur = (s_img.og_rate >= 1u && s_img.og_rate <= 3u) ? (int)(s_img.og_rate - 1u) : 0;
+    } else if (r == 6) {
+        /* Bitrate */
+        if (s_img.og_output == 0u) {
+            if (s_img.og_depth == 1u && s_img.og_fmt == 1u) {
+                /* 8-bit 4:2:0 only supports 100M (1), 150M (2), 200M (3) */
+                int cur = (s_img.og_rate >= 1u && s_img.og_rate <= 3u) ? (int)(s_img.og_rate - 1u) : 0;
+                cur = (cur + 3 + step) % 3;
+                s_img.og_rate = (uint8_t)(cur + 1);
+            } else {
+                s_img.og_rate = (uint8_t)((s_img.og_rate + 4 + step) % 4);
+            }
+        } else if (s_img.og_output == 1u) {
+            int cur = (s_img.og_os_rate >= 1u && s_img.og_os_rate <= 3u) ? (int)(s_img.og_os_rate - 1u) : 1;
             cur = (cur + 3 + step) % 3;
-            s_img.og_rate = (uint8_t)(cur + 1);
+            s_img.og_os_rate = (uint8_t)(cur + 1);
         } else {
-            s_img.og_rate = (uint8_t)((s_img.og_rate + 4 + step) % 4);
+            int cur = (s_img.og_hfps_rate >= 1u && s_img.og_hfps_rate <= 3u) ? (int)(s_img.og_hfps_rate - 1u) : 1;
+            cur = (cur + 3 + step) % 3;
+            s_img.og_hfps_rate = (uint8_t)(cur + 1);
         }
     }
 
@@ -1543,13 +1690,10 @@ static void on_main_row_locked(void *ud)
     zvp_opengate_mode_t eff_og = rt->hires_photo_suspended ? rt->og_suspended_mode : rt->opengate.mode;
     uint8_t cr = 0u, cd = 0u, cf = 0u, crt = 2u;
     bool hires_on = hires_unpack_mode(eff_hr, &cr, &cd, &cf, &crt);
-    bool bin_on = (eff_og == ZVP_OPENGATE_MODE_BINNING_24P ||
-                   eff_og == ZVP_OPENGATE_MODE_BINNING_30P ||
-                   eff_og == ZVP_OPENGATE_MODE_OG32_50P ||
-                   eff_og == ZVP_OPENGATE_MODE_OG32_60P);
-    og_on = !craw_on && bin_on;
-    os_on = !craw_on && !bin_on && hires_on && (cr == 0u || cr == 1u);
-    highfps_on = (rt->hires.hd60_rate != 0u) || rt->hires.hd60_100m || (rt->hires.hd120_rate != 0u);
+    bool og_any = (eff_og != ZVP_OPENGATE_MODE_OFF);
+    og_on = !craw_on && og_any;
+    os_on = !craw_on && !og_any && hires_on && (cr == 0u || cr == 1u);
+    highfps_on = !og_on && ((rt->hires.hd60_rate != 0u) || rt->hires.hd60_100m || (rt->hires.hd120_rate != 0u));
 #endif
 
     const char *why = ZVP_TR("当前已有互斥拍摄模式处于启用状态。",
@@ -1666,9 +1810,15 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
     s_img.page = page;
     s_img.submode = ZVP_IMG_SUB_MAIN;
 #if ZVP_FEAT_HIRES
+    s_img.og_output = 0u;
+    s_img.og_mode = 0u;
+    s_img.og_os_fps = 0u;
+    s_img.og_hfps_fps = 1u;
     s_img.og_depth = 0u;
     s_img.og_fmt = 0u;
     s_img.og_rate = 2u; /* default 150M */
+    s_img.og_os_rate = 2u;
+    s_img.og_hfps_rate = 2u;
     s_img.os_res = 0u;
     s_img.os_depth = 0u;
     s_img.os_fmt = 0u;
@@ -1680,7 +1830,7 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
 #if ZVP_FEAT_HIRES
     add_main_row(ZVP_IMG_KIND_OPENGATE,
                  ZVP_TR("OpenGate 3:2 片门", "OpenGate 3:2", "OpenGate 3:2", "OpenGate 3:2", "OpenGate 3:2", "OpenGate 3:2", "OpenGate 3:2 片門"),
-                 ZVP_TR("3:2 全传感器读取 · XAVC S FHD", "3:2 24p · 10bit 4:2:2 150M", "Doc 3:2 toan cam bien", "3:2 全センサー読出", "อ่านเซ็นเซอร์เต็ม 3:2", "Baca sensor penuh 3:2", "3:2 全感測器讀取"),
+                 ZVP_TR("3:2 全传感器读取 · 合并 / 6K超采 / 120p", "3:2 Binned / Oversampling (4K & FHD) / High FPS", "3:2 Binned / Oversampling / High FPS", "3:2 Binned / 超解像 (4K & FHD) / High FPS", "3:2 Binned / Oversampling / High FPS", "3:2 Binned / Oversampling (4K & FHD) / High FPS", "3:2 全感測器讀取 · 合併 / 超採 / 120p"),
                  true, false, true);
 
     add_main_row(ZVP_IMG_KIND_OVERSAMPLE,
@@ -1759,21 +1909,30 @@ static void imaging_build(zvp_ui_t *ui, lv_obj_t *page)
                                    on_img_sub_back, NULL, &s_img.btn_og_back, NULL);
     lv_obj_t *og_list = zvp_ui_v2_list_create(s_img.sub_opengate, 0, 45, 640, 304, 6, true);
     zvp_ui_v2_make_subrow(og_list,
-                          ZVP_TR("启用 OpenGate 3:2", "Enable OpenGate 3:2", "Bật OpenGate 3:2", "OpenGate 3:2 有効化", "เปิดใช้งาน OpenGate 3:2", "Aktifkan OpenGate 3:2", "啟用 OpenGate 3:2"),
-                          ZVP_TR("开启 3:2 全片门读写与 MP4 tkhd 比例", "3:2 sensor readout + MP4 DAR", "Đọc cảm biến 3:2 + tỷ lệ MP4", "3:2センサー読出 + MP4比率", "อ่านเซ็นเซอร์ 3:2 + อัตราส่วน MP4", "Baca sensor 3:2 + rasio MP4", "開啟 3:2 全片門讀寫與 MP4 tkhd 比例"),
+                          ZVP_TR("启用 OpenGate", "Enable OpenGate", "Bật OpenGate", "OpenGate 有効化", "เปิดใช้งาน OpenGate", "Aktifkan OpenGate", "啟用 OpenGate"),
+                          NULL,
                           ZVP_UI_SUBROW_SWITCH, true, on_og_sub_press, NULL, (void *)0, &s_img.og_rows[0]);
     zvp_ui_v2_make_subrow(og_list,
+                          ZVP_TR("采样输出类型", "Output", "Đầu ra", "出力方式", "เอาต์พุต", "Output", "取樣輸出類型"),
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)1, &s_img.og_rows[1]);
+    zvp_ui_v2_make_subrow(og_list,
+                          ZVP_TR("分辨率模式", "Mode", "Chế độ", "モード", "โหมด", "Mode", "解析度模式"),
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)2, &s_img.og_rows[2]);
+    s_img.og_rows[2].on_locked = on_og_sub_locked;
+    zvp_ui_v2_make_subrow(og_list,
                           ZVP_TR("帧率", "Framerate", "Tốc độ khung", "フレームレート", "เฟรมเรต", "Framerate", "幀率"),
-                          NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)1, &s_img.og_rows[1]);
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)3, &s_img.og_rows[3]);
     zvp_ui_v2_make_subrow(og_list,
                           ZVP_TR("色彩位深", "Bit Depth", "Độ sâu màu", "ビット深度", "ความลึกสี", "Kedalaman Bit", "色彩位深"),
-                          NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)2, &s_img.og_rows[2]);
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)4, &s_img.og_rows[4]);
+    s_img.og_rows[4].on_locked = on_og_sub_locked;
     zvp_ui_v2_make_subrow(og_list,
-                          ZVP_TR("色度采样", "Chroma", "Lấy mẫu màu", "クロマ", "ซับแซมปลิง", "Chroma", "色度取樣"),
-                          NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)3, &s_img.og_rows[3]);
+                          ZVP_TR("色度采样", "Chroma Sampling", "Lấy mẫu màu", "クロマ形式", "ซับแซมปลิง", "Chroma Sampling", "色度取樣"),
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)5, &s_img.og_rows[5]);
+    s_img.og_rows[5].on_locked = on_og_sub_locked;
     zvp_ui_v2_make_subrow(og_list,
                           ZVP_TR("目标码率", "Bitrate", "Tốc độ bit", "ビットレート", "บิตเรต", "Bitrate", "目標位元率"),
-                          NULL, ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)4, &s_img.og_rows[4]);
+                          " ", ZVP_UI_SUBROW_CYCLE, true, NULL, on_og_sub_cycle, (void *)6, &s_img.og_rows[6]);
     s_img.og_status_box = zvp_ui_v2_make_sub_status(s_img.sub_opengate, &s_img.og_status_lbl);
     lv_obj_add_flag(s_img.sub_opengate, LV_OBJ_FLAG_HIDDEN);
 
@@ -1973,7 +2132,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
 {
     if (!rt) return;
 
-    static const char *const k_d_txt[2] = { "10-bit", "8-bit" };
+    static const char *const k_d_txt[2] = { "\"10-bit\"", "8-bit" };
     static const char *const k_f_txt[2] = { "4:2:2", "4:2:0" };
     static const char *const k_r_txt[4] = { "50M", "100M", "150M", "200M" };
     static const char *const k_60_txt[4] = { "Stock 50M", "100M", "150M", "200M" };
@@ -2004,15 +2163,12 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     zvp_hires_mode_t eff_hr = rt->hires_photo_suspended ? rt->hires_suspended_mode : rt->hires.mode;
     zvp_opengate_mode_t eff_og = rt->hires_photo_suspended ? rt->og_suspended_mode : rt->opengate.mode;
     bool hires_on = hires_unpack_mode(eff_hr, &cur_res, &cur_depth, &cur_fmt, &cur_rate);
-    bool bin_on = (eff_og == ZVP_OPENGATE_MODE_BINNING_24P ||
-                   eff_og == ZVP_OPENGATE_MODE_BINNING_30P ||
-                   eff_og == ZVP_OPENGATE_MODE_OG32_50P ||
-                   eff_og == ZVP_OPENGATE_MODE_OG32_60P);
-    og_on = !craw_on && bin_on;
-    os_on = !craw_on && !bin_on && hires_on && (cur_res == 0u || cur_res == 1u);
+    bool og_any = (eff_og != ZVP_OPENGATE_MODE_OFF);
+    og_on = !craw_on && og_any;
+    os_on = !craw_on && !og_any && hires_on && (cur_res == 0u || cur_res == 1u);
     hd60_r = (rt->hires.hd60_rate <= 3u) ? rt->hires.hd60_rate : (rt->hires.hd60_100m ? 1u : 0u);
     hd120_r = (rt->hires.hd120_rate <= 2u) ? rt->hires.hd120_rate : 0u;
-    highfps_on = (hd60_r != 0u) || (hd120_r != 0u);
+    highfps_on = !og_on && ((hd60_r != 0u) || (hd120_r != 0u));
     photo_paused = rt->hires_photo_suspended && (og_on || os_on);
 #endif
 
@@ -2060,83 +2216,302 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
     /* 2. Update Main rows & Subpages */
 #if ZVP_FEAT_HIRES
     {
-        static const char *const k_og_fps[5] = { "24p", "25p", "30p", "50p", "60p" };
+        static const char *const k_og_out[3] = { "Binned", "Oversampling", "High FPS" };
+        static const char *const k_og_bin_fps[5] = { "24p", "25p", "30p", "50p", "60p" };
+        static const char *const k_og_os_fps[3]  = { "24p", "25p", "30p" };
+        static const char *const k_og_hf_fps[2]  = { "100p", "120p" };
+
+        uint8_t ui_out = s_img.og_output % 3u;
+        uint8_t ui_mod = s_img.og_mode & 1u;
+        const char *mode_txt = "FHD+";
+        const char *mode_desc = ZVP_TR("FHD+ = 1996x1332 · 更低果冻效应",
+                                       "FHD+ = 1996x1332 · Less Rolling Shutter",
+                                       "FHD+ = 1996x1332 · Less Rolling Shutter",
+                                       "FHD+ = 1996x1332 · ローリング低減",
+                                       "FHD+ = 1996x1332 · ลด Rolling Shutter",
+                                       "FHD+ = 1996x1332 · Less Rolling Shutter",
+                                       "FHD+ = 1996x1332 · 更低果凍效應");
+        const char *out_desc = ZVP_TR("3x3 像素合并 · 1.00x 全画幅 · 24-60p",
+                                      "3x3 pixel binned · 1.00x full FOV · 24-60p",
+                                      "3x3 pixel binned · 1.00x full FOV · 24-60p",
+                                      "3x3 ピクセルビニング · 1.00x 全画角 · 24-60p",
+                                      "3x3 pixel binned · 1.00x FOV · 24-60p",
+                                      "3x3 pixel binned · 1.00x FOV · 24-60p",
+                                      "3x3 像素合併 · 1.00x 全畫幅 · 24-60p");
+        const char *fps_txt = k_og_bin_fps[s_img.og_fps % 5u];
+        const char *fps_desc = ZVP_TR("支持 24p / 25p / 30p / 50p / 60p",
+                                      "Supports 24p / 25p / 30p / 50p / 60p",
+                                      "Supports 24p / 25p / 30p / 50p / 60p",
+                                      "24p / 25p / 30p / 50p / 60p 対応",
+                                      "รองรับ 24p / 25p / 30p / 50p / 60p",
+                                      "Dukung 24p / 25p / 30p / 50p / 60p",
+                                      "支援 24p / 25p / 30p / 50p / 60p");
+        const char *depth_txt = k_d_txt[s_img.og_depth & 1u];
+        const char *depth_desc = (s_img.og_depth == 0u)
+            ? ZVP_TR("\"10-bit\" 4:2:2 最高支持 200M",
+                     "\"10-bit\" 4:2:2 supported up to 200M",
+                     "\"10-bit\" 4:2:2 hỗ trợ tới 200M",
+                     "\"10-bit\" 4:2:2 は最大 200M 対応",
+                     "\"10-bit\" 4:2:2 สูงสุด 200M",
+                     "\"10-bit\" 4:2:2 dukung hingga 200M",
+                     "\"10-bit\" 4:2:2 最高支援 200M")
+            : ZVP_TR("8-bit 4:2:0 支持相机内直接回放",
+                     "8-bit 4:2:0 supports in-camera playback",
+                     "8-bit 4:2:0 xem trực tiếp trên máy",
+                     "8-bit 4:2:0 はカメラ内再生対応",
+                     "8-bit 4:2:0 ดูในกล้องได้ทันที",
+                     "8-bit 4:2:0 mendukung putar di kamera",
+                     "8-bit 4:2:0 支援機內重播");
+        const char *fmt_txt = k_f_txt[s_img.og_fmt & 1u];
+        const char *fmt_desc = (s_img.og_fmt == 1u)
+            ? ZVP_TR("4:2:0 支持机内回放", "In-camera playback supported", "Xem trên máy OK", "カメラ内再生可", "ดูในกล้องได้", "Bisa diputar di kamera", "4:2:0 支援機內重播")
+            : ZVP_TR("4:2:2 需导出电脑回放", "Export to PC for playback", "Xem trên PC", "PC再生のみ", "ดูบน PC เท่านั้น", "Putar di PC saja", "4:2:2 需匯出電腦重播");
+        const char *rate_txt = k_r_txt[s_img.og_rate & 3u];
+        const char *rate_desc = ZVP_TR("可选 50M / 100M / 150M / 200M",
+                                       "50M / 100M / 150M / 200M",
+                                       "50M / 100M / 150M / 200M",
+                                       "50M / 100M / 150M / 200M",
+                                       "50M / 100M / 150M / 200M",
+                                       "50M / 100M / 150M / 200M",
+                                       "可選 50M / 100M / 150M / 200M");
+
+        bool mode_lock = true;
+        bool depth_lock = false;
+        bool fmt_lock = false;
+
+        if (ui_out == 0u) {
+            if ((s_img.og_fps % 5u) >= 3u) {
+                fps_desc = ZVP_TR("50/60p 需相机菜单选 XAVC S HD",
+                                  "50/60p: Match Sony menu XAVC S HD 50/60p",
+                                  "50/60p: Chọn XAVC S HD trên menu",
+                                  "50/60p: 本体 XAVC S HD 選択必須",
+                                  "50/60p: เลือก XAVC S HD ที่เมนูกล้อง",
+                                  "50/60p: Pilih XAVC S HD di menu kamera",
+                                  "50/60p 需相機選單選 XAVC S HD");
+            }
+        } else if (ui_out == 1u) {
+            out_desc = ZVP_TR("24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)",
+                              "24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)",
+                              "24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)",
+                              "24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)",
+                              "24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)",
+                              "24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)",
+                              "24/25p: 6K (1.00x) · 30p: 4.9K (1.23x)");
+            mode_lock = false;
+            fps_txt = k_og_os_fps[s_img.og_os_fps % 3u];
+            fps_desc = ZVP_TR("24p / 25p (6000x4000) 或 30p (4896x3264)",
+                              "24p / 25p (6000x4000) or 30p (4896x3264)",
+                              "24p / 25p (6000x4000) hoặc 30p (4896x3264)",
+                              "24p / 25p (6000x4000) ・ 30p (4896x3264)",
+                              "24p / 25p (6000x4000) หรือ 30p (4896x3264)",
+                              "24p / 25p (6000x4000) atau 30p (4896x3264)",
+                              "24p / 25p (6000x4000) 或 30p (4896x3264)");
+            uint8_t osr = (s_img.og_os_rate >= 1u && s_img.og_os_rate <= 3u) ? s_img.og_os_rate : 2u;
+            rate_txt = k_r_txt[osr];
+            rate_desc = ZVP_TR("100M / 150M / 200M (SD 卡安全上限)",
+                               "100M / 150M / 200M (SD max safe ceiling)",
+                               "100M / 150M / 200M (tối đa thẻ SD)",
+                               "100M / 150M / 200M (SD安全上限)",
+                               "100M / 150M / 200M (ขีดจำกัด SD)",
+                               "100M / 150M / 200M (batas aman SD)",
+                               "100M / 150M / 200M (SD 卡安全上限)");
+            fmt_lock = true;
+            if (ui_mod == 0u) {
+                mode_txt = "4K";
+                mode_desc = ZVP_TR("4K = 3840x2560 · 最高 8-bit 4:2:0",
+                                   "4K = 3840x2560 · 8-bit 4:2:0 max",
+                                   "4K = 3840x2560 · Tối đa 8-bit 4:2:0",
+                                   "4K = 3840x2560 · 8-bit 4:2:0 固定",
+                                   "4K = 3840x2560 · สูงสุด 8-bit 4:2:0",
+                                   "4K = 3840x2560 · Maks 8-bit 4:2:0",
+                                   "4K = 3840x2560 · 最高 8-bit 4:2:0");
+                depth_lock = true;
+                depth_txt = ZVP_TR("8-bit 锁定", "8-bit Lock", "Khóa 8-bit", "8-bit 固定", "ล็อก 8-bit", "Kunci 8-bit", "8-bit 鎖定");
+                fmt_txt = ZVP_TR("4:2:0 锁定", "4:2:0 Lock", "Khóa 4:2:0", "4:2:0 固定", "ล็อก 4:2:0", "Kunci 4:2:0", "4:2:0 鎖定");
+                depth_desc = ZVP_TR("4K 硬件上限为 8-bit 4:2:0",
+                                    "4K maxes at 8-bit 4:2:0 (HW limit)",
+                                    "4K giới hạn phần cứng 8-bit 4:2:0",
+                                    "4Kはハード制限で 8-bit 4:2:0",
+                                    "4K รองรับสูงสุด 8-bit 4:2:0",
+                                    "4K maks 8-bit 4:2:0 (batas HW)",
+                                    "4K 硬體上限為 8-bit 4:2:0");
+                fmt_desc = depth_desc;
+            } else {
+                mode_txt = "FHD";
+                mode_desc = ZVP_TR("FHD = 1920x1280 · 支持 \"10-bit\" 4:2:2",
+                                   "FHD = 1920x1280 · \"10-bit\" 4:2:2 supported",
+                                   "FHD = 1920x1280 · Hỗ trợ \"10-bit\" 4:2:2",
+                                   "FHD = 1920x1280 · \"10-bit\" 4:2:2 対応",
+                                   "FHD = 1920x1280 · รองรับ \"10-bit\" 4:2:2",
+                                   "FHD = 1920x1280 · Dukung \"10-bit\" 4:2:2",
+                                   "FHD = 1920x1280 · 支援 \"10-bit\" 4:2:2");
+                fmt_txt = ZVP_TR("4:2:2 锁定", "4:2:2 Lock", "Khóa 4:2:2", "4:2:2 固定", "ล็อก 4:2:2", "Kunci 4:2:2", "4:2:2 鎖定");
+                fmt_desc = ZVP_TR("FHD 超采固定 4:2:2 · 需电脑回放",
+                                  "FHD oversampling fixed at 4:2:2 (PC export)",
+                                  "FHD oversampling cố định 4:2:2 (xem PC)",
+                                  "FHD超解像は 4:2:2 固定（PC再生）",
+                                  "FHD Oversampling ล็อก 4:2:2 (ดูบน PC)",
+                                  "FHD oversampling tetap 4:2:2 (PC)",
+                                  "FHD 超採固定 4:2:2 · 需電腦重播");
+            }
+        } else {
+            out_desc = ZVP_TR("M13 直出裁切 · 1.14x · 100/120p",
+                              "Direct M13 readout · 1.14x crop · 100/120p",
+                              "Đọc trực tiếp M13 · 1.14x · 100/120p",
+                              "M13直読出 · 1.14x · 100/120p",
+                              "อ่าน M13 โดยตรง · 1.14x · 100/120p",
+                              "Baca M13 langsung · 1.14x · 100/120p",
+                              "M13 直出裁切 · 1.14x · 100/120p");
+            mode_txt = "FHD";
+            mode_desc = ZVP_TR("FHD = 1920x1280 · 高帧率固定输出",
+                               "FHD = 1920x1280 · Fixed on High FPS",
+                               "FHD = 1920x1280 · Cố định cho High FPS",
+                               "FHD = 1920x1280 · High FPS 固定",
+                               "FHD = 1920x1280 · ล็อกสำหรับ High FPS",
+                               "FHD = 1920x1280 · Tetap di High FPS",
+                               "FHD = 1920x1280 · 高幀率固定輸出");
+            fps_txt = k_og_hf_fps[s_img.og_hfps_fps & 1u];
+            fps_desc = ZVP_TR("支持 100p (PAL) 或 120p (NTSC)",
+                              "Supports 100p (PAL) or 120p (NTSC)",
+                              "Hỗ trợ 100p (PAL) hoặc 120p (NTSC)",
+                              "100p (PAL) / 120p (NTSC) 対応",
+                              "รองรับ 100p (PAL) หรือ 120p (NTSC)",
+                              "Dukung 100p (PAL) atau 120p (NTSC)",
+                              "支援 100p (PAL) 或 120p (NTSC)");
+            depth_lock = true;
+            fmt_lock = true;
+            depth_txt = ZVP_TR("8-bit 锁定", "8-bit Lock", "Khóa 8-bit", "8-bit 固定", "ล็อก 8-bit", "Kunci 8-bit", "8-bit 鎖定");
+            fmt_txt = ZVP_TR("4:2:0 锁定", "4:2:0 Lock", "Khóa 4:2:0", "4:2:0 固定", "ล็อก 4:2:0", "Kunci 4:2:0", "4:2:0 鎖定");
+            depth_desc = ZVP_TR("100/120p 硬件上限为 8-bit 4:2:0",
+                                "100/120p maxes at 8-bit 4:2:0 (HW limit)",
+                                "100/120p giới hạn 8-bit 4:2:0",
+                                "100/120pはハード制限で 8-bit 4:2:0",
+                                "100/120p รองรับสูงสุด 8-bit 4:2:0",
+                                "100/120p maks 8-bit 4:2:0",
+                                "100/120p 硬體上限為 8-bit 4:2:0");
+            fmt_desc = ZVP_TR("High FPS 固定 8-bit 4:2:0",
+                              "High FPS uses 8-bit 4:2:0 (HW limit)",
+                              "High FPS dùng 8-bit 4:2:0",
+                              "High FPS は 8-bit 4:2:0 固定",
+                              "High FPS ใช้ 8-bit 4:2:0 เท่านั้น",
+                              "High FPS memakai 8-bit 4:2:0",
+                              "High FPS 固定 8-bit 4:2:0");
+            uint8_t hfr = (s_img.og_hfps_rate >= 1u && s_img.og_hfps_rate <= 3u) ? s_img.og_hfps_rate : 2u;
+            rate_txt = k_r_txt[hfr];
+            rate_desc = ZVP_TR("100M / 150M / 200M (SD 卡安全上限)",
+                               "100M / 150M / 200M (SD max safe ceiling)",
+                               "100M / 150M / 200M (tối đa thẻ SD)",
+                               "100M / 150M / 200M (SD安全上限)",
+                               "100M / 150M / 200M (ขีดจำกัด SD)",
+                               "100M / 150M / 200M (batas aman SD)",
+                               "100M / 150M / 200M (SD 卡安全上限)");
+        }
+
         zvp_ui_v2_row_t *r_og = find_main_row(ZVP_IMG_KIND_OPENGATE);
         char sub[96];
         if (lock_og) {
             snprintf(sub, sizeof(sub), "%s", lock_reason);
         } else if (og_on) {
-            const char *fps_s = (eff_og == ZVP_OPENGATE_MODE_BINNING_24P) ? "24p"
-                              : (eff_og == ZVP_OPENGATE_MODE_OG32_50P) ? "50p"
-                              : (eff_og == ZVP_OPENGATE_MODE_OG32_60P) ? "60p"
-                              : ((s_img.og_fps == 1u) ? "25p" : "30p");
-            uint8_t bd = (hires_on && (cur_res == 2u || cur_res == 3u)) ? cur_depth : s_img.og_depth;
-            uint8_t bf = (hires_on && (cur_res == 2u || cur_res == 3u)) ? cur_fmt : s_img.og_fmt;
-            uint8_t br = (hires_on && (cur_res == 2u || cur_res == 3u)) ? cur_rate : s_img.og_rate;
-            snprintf(sub, sizeof(sub), "3:2 %s · %s %s %s%s",
-                     fps_s, k_d_txt[bd & 1u], k_f_txt[bf & 1u], k_r_txt[br & 3u],
+            const char *act_out = k_og_out[ui_out];
+            const char *act_mod = mode_txt;
+            const char *act_fps = fps_txt;
+            const char *act_d = (depth_lock) ? "8-bit" : depth_txt;
+            const char *act_f = (fmt_lock) ? ((ui_out == 1u && ui_mod == 1u) ? "4:2:2" : "4:2:0") : fmt_txt;
+            const char *act_r = rate_txt;
+            if (eff_og == ZVP_OPENGATE_MODE_OG32_24P) { act_out = "Binned"; act_mod = "FHD+"; act_fps = "24p"; }
+            else if (eff_og == ZVP_OPENGATE_MODE_OG32_30P) { act_out = "Binned"; act_mod = "FHD+"; act_fps = (s_img.og_fps == 1u) ? "25p" : "30p"; }
+            else if (eff_og == ZVP_OPENGATE_MODE_OG32_50P) { act_out = "Binned"; act_mod = "FHD+"; act_fps = "50p"; }
+            else if (eff_og == ZVP_OPENGATE_MODE_OG32_60P) { act_out = "Binned"; act_mod = "FHD+"; act_fps = "60p"; }
+            else if (zvp_opengate_is_4k_mode(eff_og)) {
+                act_out = "OS"; act_mod = "4K";
+                act_fps = (eff_og == ZVP_OPENGATE_MODE_OS4K_24P) ? "24p" : (eff_og == ZVP_OPENGATE_MODE_OS4K_25P) ? "25p" : "30p";
+                act_d = "8-bit"; act_f = "4:2:0";
+                act_r = (eff_hr == ZVP_HIRES_MODE_49K_4K_200M) ? "200M" : (eff_hr == ZVP_HIRES_MODE_49K_4K_150M) ? "150M" : "100M";
+            } else if (zvp_opengate_is_osfhd_mode(eff_og)) {
+                act_out = "OS"; act_mod = "FHD";
+                act_fps = (eff_og == ZVP_OPENGATE_MODE_OSFHD_24P) ? "24p" : (eff_og == ZVP_OPENGATE_MODE_OSFHD_25P) ? "25p" : "30p";
+                act_d = k_d_txt[cur_depth & 1u]; act_f = "4:2:2"; act_r = k_r_txt[cur_rate & 3u];
+            } else if (zvp_opengate_is_hfps_mode(eff_og)) {
+                act_out = "High FPS"; act_mod = "FHD";
+                act_fps = (eff_og == ZVP_OPENGATE_MODE_HFPS_100P) ? "100p" : "120p";
+                act_d = "8-bit"; act_f = "4:2:0";
+                act_r = (hd120_r == 2u) ? "200M" : (hd120_r == 1u) ? "150M" : "100M";
+            }
+            snprintf(sub, sizeof(sub), "3:2 %s %s %s · %s %s %s%s",
+                     act_out, act_mod, act_fps, act_d, act_f, act_r,
                      photo_paused ? ZVP_TR(" (拍照暂停)", " (Paused)", " (Tam dung)", " (待機)", " (พัก)", " (Jeda)", " (暫停)") : "");
         } else {
-            snprintf(sub, sizeof(sub), "3:2 %s · %s %s %s",
-                     k_og_fps[s_img.og_fps % 5u],
-                     k_d_txt[s_img.og_depth & 1u],
-                     k_f_txt[s_img.og_fmt & 1u],
-                     k_r_txt[s_img.og_rate & 3u]);
+            snprintf(sub, sizeof(sub), "3:2 Binned (FHD+) / OS (4K & FHD) / High FPS");
         }
         zvp_ui_v2_row_set(r_og, og_on, lock_og, NULL, ZVP_UI_TONE_GREEN, sub);
 
         if (s_img.sub_opengate) {
-            uint8_t fi = (s_img.og_fps < 5u) ? s_img.og_fps : 0u;
-            const char *fps_s = k_og_fps[fi];
-            const char *fps_desc = (fi >= 3u)
-                ? ZVP_TR("需相机菜单先选 XAVC S HD 50p/60p",
-                         "Match Sony menu XAVC S HD 50p/60p",
-                         "Chon XAVC S HD 50p/60p tren may",
-                         "本体側で XAVC S HD 50p/60p 選択",
-                         "เลือก XAVC S HD 50p/60p บนกล้อง",
-                         "Pilih XAVC S HD 50p/60p di kamera",
-                         "需相機選單先選 XAVC S HD 50p/60p")
-                : NULL;
             zvp_ui_v2_subrow_set(&s_img.og_rows[0], og_on, false, NULL, ZVP_UI_TONE_GREEN, NULL);
-            zvp_ui_v2_subrow_set(&s_img.og_rows[1], false, false, fps_s,
+            zvp_ui_v2_subrow_set(&s_img.og_rows[1], false, false, k_og_out[ui_out],
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, out_desc);
+            zvp_ui_v2_subrow_set(&s_img.og_rows[2], false, mode_lock, mode_txt,
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, mode_desc);
+            zvp_ui_v2_subrow_set(&s_img.og_rows[3], false, false, fps_txt,
                                  og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, fps_desc);
-            zvp_ui_v2_subrow_set(&s_img.og_rows[2], false, false, k_d_txt[s_img.og_depth & 1u],
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
-            zvp_ui_v2_subrow_set(&s_img.og_rows[3], false, false, k_f_txt[s_img.og_fmt & 1u],
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL,
-                                 (s_img.og_fmt == 1u)
-                                     ? ZVP_TR("4:2:0 支持机内回放", "In-camera playback supported", "Xem trên máy OK", "カメラ内再生可", "ดูในกล้องได้", "Bisa diputar di kamera", "4:2:0 支援機內重播")
-                                     : ZVP_TR("4:2:2 需导出电脑回放", "Export to PC for playback", "Xem trên PC", "PC再生のみ", "ดูบน PC เท่านั้น", "Putar di PC saja", "4:2:2 需匯出電腦重播"));
-            zvp_ui_v2_subrow_set(&s_img.og_rows[4], false, false, k_r_txt[s_img.og_rate & 3u],
-                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, NULL);
+            zvp_ui_v2_subrow_set(&s_img.og_rows[4], false, depth_lock, depth_txt,
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, depth_desc);
+            zvp_ui_v2_subrow_set(&s_img.og_rows[5], false, fmt_lock, fmt_txt,
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, fmt_desc);
+            zvp_ui_v2_subrow_set(&s_img.og_rows[6], false, false, rate_txt,
+                                 og_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL, rate_desc);
+
+            /* Hide < > arrows when a row is fixed/locked for current Output+Mode */
+            static const int k_lock_rows[3] = { 2, 4, 5 };
+            for (int li = 0; li < 3; ++li) {
+                zvp_ui_v2_subrow_t *lr = &s_img.og_rows[k_lock_rows[li]];
+                if (lr->btn_prev && lr->btn_next) {
+                    if (lr->locked) {
+                        lv_obj_add_flag(lr->btn_prev, LV_OBJ_FLAG_HIDDEN);
+                        lv_obj_add_flag(lr->btn_next, LV_OBJ_FLAG_HIDDEN);
+                    } else {
+                        lv_obj_clear_flag(lr->btn_prev, LV_OBJ_FLAG_HIDDEN);
+                        lv_obj_clear_flag(lr->btn_next, LV_OBJ_FLAG_HIDDEN);
+                    }
+                }
+            }
 
             if (s_img.status_override[0]) {
                 zvp_ui_v2_set_sub_status(s_img.og_status_box, s_img.og_status_lbl,
                                          s_img.status_override, ZVP_UI_TONE_AMBER);
             } else if (og_on) {
                 char og_st[160];
+                const char *st_d = depth_lock ? "8-bit" : depth_txt;
+                const char *st_f = fmt_lock ? ((ui_out == 1u && ui_mod == 1u) ? "4:2:2" : "4:2:0") : fmt_txt;
                 snprintf(og_st, sizeof(og_st),
-                         ZVP_TR("当前: OpenGate 3:2 %s · %s %s %s%s",
-                                "Active: OpenGate 3:2 %s · %s %s %s%s",
-                                "Bat: OpenGate 3:2 %s · %s %s %s%s",
-                                "有効: OpenGate 3:2 %s · %s %s %s%s",
-                                "ทำงาน: OpenGate 3:2 %s · %s %s %s%s",
-                                "Aktif: OpenGate 3:2 %s · %s %s %s%s",
-                                "目前: OpenGate 3:2 %s · %s %s %s%s"),
-                         fps_s, k_d_txt[s_img.og_depth & 1u], k_f_txt[s_img.og_fmt & 1u],
-                         k_r_txt[s_img.og_rate & 3u], movie_sync_warn(rt));
+                         ZVP_TR("当前: %s · %s %s · %s %s %s%s",
+                                "Active: %s · %s %s · %s %s %s%s",
+                                "Bật: %s · %s %s · %s %s %s%s",
+                                "有効: %s · %s %s · %s %s %s%s",
+                                "ทำงาน: %s · %s %s · %s %s %s%s",
+                                "Aktif: %s · %s %s · %s %s %s%s",
+                                "目前: %s · %s %s · %s %s %s%s"),
+                         k_og_out[ui_out], mode_txt, fps_txt, st_d, st_f, rate_txt,
+                         movie_sync_warn(rt));
                 zvp_ui_v2_set_sub_status(s_img.og_status_box, s_img.og_status_lbl,
                                          og_st, photo_paused ? ZVP_UI_TONE_AMBER : ZVP_UI_TONE_GREEN);
             } else {
+                const char *off_hint = (ui_out == 1u)
+                    ? ZVP_TR("已关闭 · 超采模式需在相机菜单选 XAVC S 4K",
+                             "OFF · Oversampling requires XAVC S 4K",
+                             "Đang tắt · Oversampling cần XAVC S 4K",
+                             "切 · 超解像モードは XAVC S 4K が必要",
+                             "ปิด · Oversampling ต้องใช้ XAVC S 4K",
+                             "OFF · Oversampling perlu XAVC S 4K",
+                             "已關閉 · 超採模式需相機選 XAVC S 4K")
+                    : ZVP_TR("已关闭 · 打开开关将启用所选 OpenGate 3:2 模式",
+                             "OFF · Toggle Enable OpenGate to activate",
+                             "Đang tắt · Bật công tắc để kích hoạt",
+                             "切 · スイッチ有効化で OpenGate 3:2 を開始",
+                             "ปิด · เปิดสวิตช์เพื่อเริ่มใช้งาน OpenGate 3:2",
+                             "OFF · Aktifkan sakelar untuk OpenGate 3:2",
+                             "已關閉 · 開啟將啟用所選 OpenGate 3:2 模式");
                 zvp_ui_v2_set_sub_status(s_img.og_status_box, s_img.og_status_lbl,
-                                         ZVP_TR("已关闭 · 打开开关将自动切换机身至 XAVC S FHD",
-                                                "OFF · Enabling auto-syncs camera to XAVC S FHD",
-                                                "Đang tắt · Bật sẽ chuyển sang XAVC S FHD",
-                                                "切 · 有効化で XAVC S FHD へ自動連動",
-                                                "ปิด · เปิดเพื่อซิงค์ไปที่ XAVC S FHD อัตโนมัติ",
-                                                "OFF · Aktifkan untuk sinkron XAVC S FHD",
-                                                "已關閉 · 開啟將自動切換機身至 XAVC S FHD"),
-                                         ZVP_UI_TONE_NEUTRAL);
+                                         off_hint, ZVP_UI_TONE_NEUTRAL);
             }
         }
     }
@@ -2190,7 +2565,7 @@ static void imaging_refresh(zvp_ui_t *ui, const zvp_runtime_t *rt)
                                  os_on ? ZVP_UI_TONE_GREEN : ZVP_UI_TONE_NEUTRAL,
                                  (res == 1u)
                                      ? ZVP_TR("4K 超采样固定 8-bit", "4K oversampling fixed at 8-bit", "4K cố định 8-bit", "4K は 8-bit 固定", "4K ล็อก 8-bit", "4K tetap 8-bit", "4K 超採樣固定 8-bit")
-                                     : ZVP_TR("FHD 支持 10-bit 与 8-bit", "FHD supports 10-bit & 8-bit", "FHD hỗ trợ 10/8-bit", "FHD は 10/8-bit 対応", "FHD รองรับ 10/8-bit", "FHD mendukung 10/8-bit", "FHD 支援 10-bit 與 8-bit"));
+                                     : ZVP_TR("FHD 支持 \"10-bit\" 与 8-bit", "FHD supports \"10-bit\" & 8-bit", "FHD hỗ trợ \"10-bit\" & 8-bit", "FHD は \"10-bit\"/8-bit 対応", "FHD รองรับ \"10-bit\" และ 8-bit", "FHD mendukung \"10-bit\" & 8-bit", "FHD 支援 \"10-bit\" 與 8-bit"));
             zvp_ui_v2_subrow_set(&s_img.hr_rows[3], false, true,
                                  k_f_txt[f & 1u], ZVP_UI_TONE_NEUTRAL,
                                  (res == 1u)
@@ -2569,7 +2944,7 @@ static bool imaging_handle_modal_key(zvp_ui_t *ui, zvp_runtime_t *rt, uint32_t a
 {
 #if ZVP_FEAT_HIRES
     if (s_img.submode == ZVP_IMG_SUB_OPENGATE) {
-        return zvp_ui_v2_sub_on_key(ui, s_img.btn_og_back, s_img.og_rows, 5,
+        return zvp_ui_v2_sub_on_key(ui, s_img.btn_og_back, s_img.og_rows, 7,
                                     act_mask, imaging_exit_to_main);
     }
     if (s_img.submode == ZVP_IMG_SUB_HIRES) {

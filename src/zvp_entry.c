@@ -1733,6 +1733,9 @@ static void load_prefs_and_apply(void)
                          mrc, (unsigned)cfg.hires_mode, (unsigned)og_mode);
                 want_hires = false;
                 want_og = false;
+                if (zvp_opengate_is_hfps_mode(og_mode)) {
+                    want_hd120 = 0u;
+                }
                 og_restore_blocked = true;
             }
         }

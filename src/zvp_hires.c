@@ -1235,7 +1235,7 @@ int zvp_hires_shutdown(zvp_hires_ctx_t *ctx)
 
 zvp_movie_spec_t zvp_hires_required_movie_spec(uint8_t hires_mode, uint8_t og_mode)
 {
-    /* 全幅合并采样帧率优先级最高 (Mode 10 决定 24p vs 25/30p vs 50/60p) */
+    /* 全幅/3:2 OpenGate 帧率与容器规格优先级最高 */
     if (og_mode == 4u /* ZVP_OPENGATE_MODE_BINNING_24P */) {
         return ZVP_MOVIE_SPEC_HD_24P;
     }
@@ -1243,8 +1243,20 @@ zvp_movie_spec_t zvp_hires_required_movie_spec(uint8_t hires_mode, uint8_t og_mo
         return ZVP_MOVIE_SPEC_HD_30P;
     }
     if (og_mode == 6u /* ZVP_OPENGATE_MODE_OG32_50P */ ||
-        og_mode == 7u /* ZVP_OPENGATE_MODE_OG32_60P */) {
+        og_mode == 7u /* ZVP_OPENGATE_MODE_OG32_60P */ ||
+        og_mode == 14u /* ZVP_OPENGATE_MODE_HFPS_100P */ ||
+        og_mode == 15u /* ZVP_OPENGATE_MODE_HFPS_120P */) {
         return ZVP_MOVIE_SPEC_HD_5060P;
+    }
+    if (og_mode == 8u  /* ZVP_OPENGATE_MODE_OS4K_24P */ ||
+        og_mode == 9u  /* ZVP_OPENGATE_MODE_OS4K_25P */ ||
+        og_mode == 11u /* ZVP_OPENGATE_MODE_OSFHD_24P */ ||
+        og_mode == 12u /* ZVP_OPENGATE_MODE_OSFHD_25P */) {
+        return ZVP_MOVIE_SPEC_4K_ANY;
+    }
+    if (og_mode == 10u /* ZVP_OPENGATE_MODE_OS4K_30P */ ||
+        og_mode == 13u /* ZVP_OPENGATE_MODE_OSFHD_30P */) {
+        return ZVP_MOVIE_SPEC_4K_30P;
     }
 
     zvp_hires_mode_t hm = (zvp_hires_mode_t)hires_mode;
